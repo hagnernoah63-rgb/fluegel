@@ -31,3 +31,6 @@ Die App zeigt unter Einstellungen genau die Adressen an, die du brauchst.
 Nach jeder Änderung `VERSION` in `sw.js` hochzählen, sonst zeigen Geräte die alte Fassung. Übungen und Workouts: `js/data.js`.
 
 Schrift: Barlow (SIL OFL). Icons: Lucide (ISC).
+
+## Dart-Turnier
+Eigene Seite unter `dart/`, siehe [dart/README.md](dart/README.md).
