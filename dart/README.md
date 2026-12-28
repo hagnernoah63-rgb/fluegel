@@ -11,6 +11,7 @@ Turnierplan für 2 bis 32 Spieler: Gruppen + K.-o., jeder gegen jeden oder nur K
 Ohne diesen Schritt funktioniert alles, aber der Stand bleibt auf dem Gerät, auf dem das Turnier angelegt wurde.
 
 ## Links
+- `#spieler=Anna,Ben,Chris` öffnet ein neues Turnier mit diesen Namen.
 - `#CODE` zum Zuschauen, `#CODE.e` zum Eintragen.
 - Die Trennung ist nur eine Bedienhilfe, kein echter Schutz: Wer den Code kennt, könnte mit etwas Technikwissen auch schreiben. Ohne Code kommt niemand an ein Turnier heran.
 - In der Datenbank stehen nur Spielernamen und Ergebnisse. Alte Turniere kannst du in der Firebase-Konsole unter `t` löschen.

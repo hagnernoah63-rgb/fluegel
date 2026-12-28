@@ -93,6 +93,12 @@ addEventListener('online', flush);
 
 /* ---------- Adresse: #CODE zum Zuschauen, #CODE.e zum Eintragen ---------- */
 function open() {
+  // #spieler=Anna,Ben füllt die Spielerliste vor, ohne dass Namen im Code stehen
+  if (location.hash.startsWith('#spieler=')) {
+    let names = ''; try { names = decodeURIComponent(location.hash.slice(9)); } catch { /* kaputter Link */ }
+    draft = { ...newDraft(), players: [] }; addNames(names);
+    history.replaceState(null, '', location.pathname);
+  }
   const [, c, e] = location.hash.match(/^#([a-z0-9]{10,20})(\.e)?$/) || [];
   if (es) es.close();
   es = null; raw = T = P = null; pend = {}; missing = false; code = c || ''; tab = 'plan'; only = '';
@@ -210,7 +216,7 @@ function setup() {
   let sum = 'Mindestens 2 Spieler eintragen.';
   if (n > 1) {
     const p = preview(d);
-    const min = p.all.reduce((s, m) => s + Plan.need(m.bo) * 1.4 * (d.start === 301 ? 4 : 6), 0) / d.boards;
+    const min = p.all.reduce((s, m) => s + [0, 1, 2.5, 4.1, 5.8][Plan.need(m.bo)] * (d.start === 301 ? 4 : 6), 0) / d.boards;
     sum = `<b>${p.total} ${p.total === 1 ? 'Spiel' : 'Spiele'}</b> an ${d.boards} ${d.boards === 1 ? 'Board' : 'Boards'}, grob ${min < 60 ? Math.ceil(min / 10) * 10 + ' Minuten' : (Math.round(min / 30) / 2).toLocaleString('de') + ' Stunden'}.`;
   }
   const list = store.get('list') || [];
