@@ -279,10 +279,15 @@ const range = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
 
 function setup() {
   document.title = 'Dart-Turnier';
-  const n = draft.players.length, foc = document.activeElement?.id, typed = $('#pname')?.value || '', list = store.get('list') || [];
+  const n = draft.players.length, foc = document.activeElement?.id, typed = $('#pname')?.value || '';
+  // Von früheren Turnieren nur den Sieger zeigen. Ein angefangenes bleibt erreichbar, sonst ginge es verloren.
+  const old = (store.get('list') || []).map(x => { const t = clean(store.get('t:' + x.code)); return t && { code: x.code, t, p: Plan.build(t) }; }).filter(Boolean);
+  const run = old[0] && !old[0].p.over && old[0].p.done + Object.keys(old[0].t.live).length ? old[0] : null;
+  const won = old.find(x => x.p.over && x.p.champ), last = won && won.t.players.find(p => p.id === won.p.champ).name;
   store.set('draft', draft);
   const legs = b => Plan.need(b) === 1 ? '1 Leg' : `wer zuerst ${Plan.need(b)} Legs hat`;
   $('#app').innerHTML = `<div class="w"><form id="f" autocomplete="off"><div>
+    ${run ? `<button type="button" class="btn go" data-open="${esc(run.code)}">Laufendes Turnier fortsetzen</button>` : ''}
     <h2>Wer spielt mit?</h2>
     <div class="add"><input type="text" id="pname" maxlength="200" placeholder="Name" aria-label="Name des Spielers" enterkeyhint="done"><button class="btn main">Hinzufügen</button></div>
     <p class="mut">${n} Spieler. Mehrere Namen auf einmal: mit Komma trennen.</p>
@@ -298,7 +303,7 @@ function setup() {
     <p class="sum">${n < MIN ? `Es braucht mindestens ${MIN} Spieler.` : `<b>${Plan.build({ ...MODUS, players: draft.players.map((name, i) => ({ id: 'p' + i, name })) }).total} Spiele</b> an ${MODUS.boards} Boards.`}</p>
     <button type="button" class="btn go" data-do="start" ${n < MIN ? 'disabled' : ''}>Gruppen auslosen</button>
     ${DB ? '' : '<p class="mut">Der Stand bleibt auf diesem Gerät.</p>'}
-    ${list.length ? `<h3>Frühere Turniere</h3><div class="seg">${list.map(x => `<button type="button" data-open="${esc(x.code)}">${esc(x.name)}${x.at ? `, ${new Date(x.at).toLocaleString('de', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' })}` : ''}</button>`).join('')}</div>` : ''}
+${last ? `<p class="sum">Letzter Sieger: <b>${esc(last)}</b></p>` : ''}
   </div></form></div>`;
   $('#pname').value = typed;
   if (foc) document.getElementById(foc)?.focus({ preventScroll: true });
