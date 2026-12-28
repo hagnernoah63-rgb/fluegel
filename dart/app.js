@@ -39,7 +39,7 @@ function clean(d) {
 
 let raw = null;
 function refresh() {
-  let d = raw && structuredClone(raw);
+  let d = raw && JSON.parse(JSON.stringify(raw));
   for (const [p, v] of Object.entries(pend)) d = put(d, p, v);
   T = clean(d); P = T && Plan.build(T);
   if (T) { missing = false; store.set('t:' + code, d); }
@@ -82,7 +82,7 @@ async function flush() {
   sending = true;
   const v = pend[p]; let ok = false;
   try {
-    const r = await fetch(url(c, p), { method: 'PUT', body: JSON.stringify(v), signal: AbortSignal.timeout(10000) });
+    const r = await fetch(url(c, p), { method: 'PUT', body: JSON.stringify(v), signal: AbortSignal.timeout?.(10000) });
     ok = r.ok;
     if (r.status === 401 || r.status === 403) toast('Der Online-Speicher lehnt das Speichern ab. Prüfe die Firebase-Regeln.');
   } catch { /* kein Netz */ }
