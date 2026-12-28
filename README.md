@@ -22,7 +22,7 @@ Die App zeigt unter Einstellungen genau die Adressen an, die du brauchst.
 - **Android:** in Chrome öffnen → Menü ⋮ → *App installieren*.
 
 ## Grenzen
-- Google-Anmeldungen gelten ohne Backend rund 1 Stunde. Danach reicht ein Tipp auf „Fortsetzen“. Bis dahin merkt sich die App alle Änderungen.
+- Google-Anmeldungen gelten ohne Backend rund 1 Stunde. Die App erneuert sie selbst über eine kurze Weiterleitung. Klappt das nicht, reicht ein Tipp auf „Fortsetzen“. Solange das Google-Projekt im Status „Test“ ist, verlangt Google alle 7 Tage eine neue Zustimmung; „App veröffentlichen“ unter Zielgruppe behebt das.
 - Erinnerungen kommen nur, solange die App läuft. Zuverlässig erinnert der Google Kalender selbst.
 - iPhones erlauben Web-Apps keine Vibration.
 - Verlauf und Rekorde liegen auf dem Gerät. Zum Übertragen: Export / Import.

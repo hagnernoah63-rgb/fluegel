@@ -2,7 +2,7 @@
 const KEYS = ['set', 'ex', 'workouts', 'rules', 'events', 'queue', 'log', 'tests', 'days', 'active'];
 const copy = o => JSON.parse(JSON.stringify(o));
 const fresh = () => ({
-  set: { clientId: CONFIG.clientId, sound: true, vibe: true, remind: false, token: null, synced: 0, connected: false, demo: false },
+  set: { clientId: CONFIG.clientId, sound: true, vibe: true, remind: false, auto: true, hint: '', token: null, synced: 0, connected: false, demo: false },
   ex: copy(EXERCISES), workouts: copy(WORKOUTS), rules: copy(RULES), events: {}, queue: [], log: copy(START_LOG), tests: [], days: {}, active: null,
 });
 let S = fresh(), DB = null;

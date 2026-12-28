@@ -34,29 +34,50 @@ async function connect() {
   } catch { toast('Google ist gerade nicht erreichbar.'); }
 }
 // Ausweichweg ohne Popup, falls iPhone-Homescreen-Apps das Popup blockieren
-function connectRedirect() {
+function connectRedirect(silent) {
   if (DEMO || !S.set.clientId) return connect();
   const state = Math.random().toString(36).slice(2) + Date.now().toString(36);
   localStorage.setItem('oauth_state', state);
-  location.href = 'https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams({ client_id: S.set.clientId, redirect_uri: redirectUri(), response_type: 'token', scope: SCOPE, state });
+  location.href = 'https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams({ client_id: S.set.clientId, redirect_uri: redirectUri(), response_type: 'token', scope: SCOPE, state, ...(silent ? { prompt: 'none' } : {}), ...(S.set.hint ? { login_hint: S.set.hint } : {}) });
+}
+// Meldet sich ohne Tippen neu an: kurz zu Google und sofort zurück. Nie mitten im Workout oder beim Tippen.
+// 'auto_try' bleibt stehen, wenn Google nicht zurückleitet. Dann schaltet sich das ab, statt dich auszusperren.
+let renewing = false, lastTap = Date.now();
+async function autoRenew(idle) {
+  if (DEMO || renewing || syncing || !S.set.auto || !S.set.connected || !S.set.clientId || !S.set.hint || !navigator.onLine || document.hidden) return;
+  if (S.set.token && S.set.token.exp > Date.now() + (idle ? 60e3 : 6e5)) return;
+  const calmNow = () => ['today', 'week'].includes(view) && !S.active && !sheetOpen() && !document.hidden && (!idle || Date.now() - lastTap > 20e3);
+  if (!calmNow() || Date.now() - (+localStorage.getItem('auto_fail') || 0) < 6 * 36e5) return;
+  renewing = true;
+  try {
+    await fetch('https://accounts.google.com/gsi/client', { mode: 'no-cors', cache: 'no-store', signal: AbortSignal.timeout(4000) }); // wirklich online?
+    if (!calmNow()) throw 0;
+    localStorage.setItem('auto_try', Date.now());
+    connectRedirect(true);
+  } catch {}
+  setTimeout(() => renewing = false, 8000);
 }
 function readRedirect() {
+  const tried = localStorage.getItem('auto_try'); localStorage.removeItem('auto_try');
+  if (tried && !/access_token=|error=/.test(location.hash)) { S.set.auto = false; save('set'); toast('Automatisch anmelden klappt hier nicht. Tippe auf „Fortsetzen“.'); }
   if (!/access_token=|error=/.test(location.hash)) return;
   const p = new URLSearchParams(location.hash.slice(1));
   history.replaceState(null, '', location.pathname);
   const want = localStorage.getItem('oauth_state'); localStorage.removeItem('oauth_state');
   if (!want || p.get('state') !== want) return;
-  if (p.get('access_token')) setToken(Object.fromEntries(p)); else toast('Anmeldung abgelehnt.');
+  if (p.get('access_token')) { localStorage.removeItem('auto_fail'); setToken(Object.fromEntries(p)); }
+  else if (tried) { localStorage.setItem('auto_fail', Date.now()); paintSync(); }
+  else toast('Anmeldung abgelehnt.');
 }
 function disconnect() {
   try { window.google?.accounts?.oauth2?.revoke(S.set.token?.v, () => {}); } catch {}
-  Object.assign(S.set, { token: null, connected: false, synced: 0 });
+  Object.assign(S.set, { token: null, connected: false, synced: 0, hint: '' });
   S.events = {}; S.queue = []; save('set', 'events', 'queue'); render();
 }
 
 async function api(url, opt = {}) {
   const r = await fetch(url, { ...opt, headers: { Authorization: 'Bearer ' + S.set.token.v, ...(opt.body ? { 'Content-Type': 'application/json' } : {}) } });
-  if (r.ok) return r.json();
+  if (r.ok) return r.status === 204 ? null : r.json();
   const b = await r.json().catch(() => ({})), reason = b.error?.errors?.[0]?.reason || '';
   if (r.status === 401) { S.set.token = null; save('set'); }
   const err = new Error(b.error?.message || 'HTTP ' + r.status);
@@ -75,6 +96,7 @@ const fromG = g => ({
 // Änderung sofort lokal anwenden; die gleiche Funktion spielt offene Änderungen nach dem Laden erneut ein
 function applyOp(o) {
   if (o.op === 'create') { S.events[o.id] = copy(o.ev); return; }
+  if (o.op === 'delete') { delete S.events[o.id]; return; }
   const e = S.events[o.id]; if (!e) return;
   if (o.op === 'done') e.title = (o.v ? '✅ ' : '') + cleanTitle(e.title);
   if (o.op === 'append' && !e.desc.includes(o.text)) e.desc = (e.desc ? e.desc + '\n\n' : '') + o.text;
@@ -89,6 +111,15 @@ function change(o) {
   }
   save('events', 'queue'); updateDays(); sync();
 }
+// Löschen geht erst nach 7 Sekunden an Google, so lange ist Rückgängig möglich
+function removeEvent(id) {
+  const old = copy(S.events[id]); change({ op: 'delete', id, at: Date.now() + 7000 }); setTimeout(sync, 7200);
+  return () => {
+    const q = S.queue.find(x => x.op === 'delete' && x.id === id);
+    if (!S.set.demo && (!q || q.busy)) return toast('Schon im Kalender gelöscht.');
+    S.queue = S.queue.filter(x => x !== q); S.events[id] = old; save('events', 'queue'); updateDays();
+  };
+}
 async function pushOp(o) {
   const url = `${API}/${encodeURIComponent(o.id)}`;
   if (o.op === 'create') {
@@ -97,6 +128,7 @@ async function pushOp(o) {
     try { await api(API, { method: 'POST', body: JSON.stringify(body) }); } catch (x) { if (x.status !== 409) throw x; }
     return;
   }
+  if (o.op === 'delete') { try { await api(url, { method: 'DELETE' }); } catch (x) { if (x.status !== 404 && x.status !== 410) throw x; } return; }
   let body;
   if (o.op === 'move') body = { start: gTime(o, 'start'), end: gTime(o, 'end') };
   else {
@@ -111,8 +143,9 @@ async function sync() {
   if (syncing) { syncAgain = true; return; }
   syncing = true; syncError = ''; paintSync();
   try {
-    while (S.queue.length) {
-      const o = S.queue[0]; o.busy = true;
+    let o;
+    while (o = S.queue.find(x => !x.at || x.at <= Date.now())) {
+      o.busy = true;
       try { await pushOp(o); }
       catch (e) {
         o.busy = false;
@@ -123,13 +156,13 @@ async function sync() {
     }
     const from = new Date(); from.setHours(0, 0, 0, 0); from.setDate(from.getDate() - 14);
     const to = new Date(from); to.setDate(to.getDate() + 42);
-    const got = {}; let page = '';
+    const got = {}; let page = '', mail = '';
     do {
       const r = await api(`${API}?` + new URLSearchParams({ singleEvents: 'true', orderBy: 'startTime', maxResults: '250', timeMin: from.toISOString(), timeMax: to.toISOString(), ...(page ? { pageToken: page } : {}) }));
       for (const g of r.items || []) if (g.status !== 'cancelled' && g.start && g.eventType !== 'workingLocation') got[g.id] = fromG(g);
-      page = r.nextPageToken;
+      page = r.nextPageToken; if (r.summary?.includes('@')) mail = r.summary; // richtiges Konto für die stille Anmeldung
     } while (page);
-    S.events = got; S.queue.forEach(applyOp);
+    S.set.hint = mail || S.set.hint; S.events = got; S.queue.forEach(applyOp);
     S.set.synced = Date.now(); save('events', 'set'); updateDays();
   } catch (e) {
     S.queue.forEach(q => delete q.busy);

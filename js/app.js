@@ -48,6 +48,7 @@ const acts = {
     change({ op: 'move', id: d.id, allDay: e.allDay, start: sh(e.start), end: sh(e.end) }); openId = null; render();
     toast('Auf morgen verschoben', () => { change({ op: 'move', id: d.id, allDay: e.allDay, ...o }); render(); });
   },
+  del(d) { openId = null; const undo = removeEvent(d.id); render(); vibe(25); toast('Termin gelöscht', () => { undo(); render(); }); },
   add: () => { if (view !== 'today') day = ymd(Date.now()); sheet(addSheet); document.getElementById('add-t').focus(); },
   close: () => { closeSheet(); render(); },
   start(d) { if (S.active) { sheet(() => `${shHead('Es läuft noch ein Workout')}<div class="col"><button class="cta" data-a="resume">Weiter: ${esc(S.active.name)}</button><button class="soft wide danger" data-a="restart" data-w="${esc(d.w)}" data-id="${esc(d.id || '')}">Verwerfen und neu starten</button></div>`); return; } startWorkout(d.w, d.id); },
@@ -90,7 +91,7 @@ const acts = {
   blkDel: d => { S.workouts[d.w].blocks.splice(+d.i, 1); save('workouts'); reSheet(); },
   exDel: d => { const b = S.workouts[d.w].blocks; b[d.i].ex.splice(+d.j, 1); save('workouts'); reSheet(); },
   // Einstellungen
-  connect: () => connect(), redirect: () => connectRedirect(), sync: () => { sync(); toast('Kalender wird geladen'); },
+  connect: () => connect(), redirect: () => connectRedirect(false), sync: () => { sync(); toast('Kalender wird geladen'); },
   disconnect: () => { const q = S.queue.length; if (q) return sheet(() => `${shHead('Noch nicht übertragen')}<p>${q} Änderungen fehlen noch bei Google und gehen verloren.</p><div class="col"><button class="cta" data-a="close">Abbrechen</button><button class="soft wide danger" data-a="reallyOff">Trotzdem trennen</button></div>`); disconnect(); },
   reallyOff: () => { closeSheet(); disconnect(); },
   ruleUp: d => { const i = +d.i, r = S.rules; [r[i - 1], r[i]] = [r[i], r[i - 1]]; save('rules'); render(); },
@@ -107,7 +108,7 @@ const acts = {
 const reSheet = () => { const open = [...dlg().querySelectorAll('details')].map(x => x.open); sheet(sheetFn); dlg().querySelectorAll('details').forEach((x, i) => x.open = !!open[i]); };
 
 const changes = {
-  toggle(d, el) { S.set[d.k] = el.checked; save('set'); if (d.k === 'remind' && el.checked && 'Notification' in window && !DEMO) Notification.requestPermission().then(p => { if (p !== 'granted') toast('Mitteilungen sind im Browser blockiert.'); }).catch(() => {}); if (el.checked) fx.tick(); },
+  toggle(d, el) { S.set[d.k] = el.checked; save('set'); if (d.k === 'auto') localStorage.removeItem('auto_fail'); if (d.k === 'remind' && el.checked && 'Notification' in window && !DEMO) Notification.requestPermission().then(p => { if (p !== 'granted') toast('Mitteilungen sind im Browser blockiert.'); }).catch(() => {}); if (el.checked) fx.tick(); },
   cid(d, el) { S.set.clientId = el.value.trim(); save('set'); prepGoogle(); },
   ruleQ(d, el) { S.rules[d.i].q = el.value.trim(); save('rules'); }, ruleT(d, el) { S.rules[d.i].to = el.value; save('rules'); },
   text(d, el) { const p = d.p.split('.'), k = p.pop(); if (el.value.trim()) at(p.join('.'))[k] = el.value.trim(); save('ex', 'workouts'); },
@@ -158,7 +159,7 @@ const forms = {
 };
 
 document.addEventListener('click', e => {
-  unlockAudio();
+  unlockAudio(); lastTap = Date.now();
   if (e.target === dlg()) { closeSheet(); return render(); }
   const el = e.target.closest('[data-a]'); if (el && !el.disabled) acts[el.dataset.a]?.(el.dataset, el);
 });
@@ -184,6 +185,7 @@ let n = 0, lastDay = ymd(Date.now()); const told = new Set();
 setInterval(() => {
   if (S.active) { if (view !== 'run' || document.hidden) tickTimer(); else if (!S.active.timer) paintTimer(); }
   if (++n % 15) return;
+  autoRenew(true);
   const t = ymd(Date.now()); if (t !== lastDay) { if (day === lastDay) day = t; lastDay = t; updateDays(); if (view === 'today') render(); }
   if (view === 'today') { const h = document.getElementById('hero'); if (h) h.outerHTML = hero(); }
   if (S.set.remind) for (const e of Object.values(S.events)) {
@@ -192,15 +194,15 @@ setInterval(() => {
     if ('Notification' in window && Notification.permission === 'granted') navigator.serviceWorker?.ready.then(r => r.showNotification(msg, { body: [hm(e.start), e.loc].filter(Boolean).join(' · '), icon: 'icons/icon-192.png', tag: e.id })).catch(() => {});
   }
 }, 1000);
-document.addEventListener('visibilitychange', () => { if (document.hidden) return; if (S.active && view === 'run') keepAwake(true); sync(); if (view === 'today' && !sheetOpen()) render(); });
-addEventListener('online', () => { prepGoogle(); sync(); }); addEventListener('offline', paintSync);
+document.addEventListener('visibilitychange', () => { if (document.hidden) return; if (S.active && view === 'run') keepAwake(true); sync(); autoRenew(); if (view === 'today' && !sheetOpen()) render(); });
+addEventListener('online', () => { prepGoogle(); sync(); autoRenew(); }); addEventListener('offline', paintSync);
 
 (async () => {
   await loadAll(); S.queue.forEach(q => delete q.busy);
   if (DEMO && !Object.values(S.events).some(e => !e.allDay && ymd(e.start) === ymd(Date.now()))) startDemo();
   updateDays();
   if (S.active) { view = 'run'; keepAwake(true); }
-  render('fade'); readRedirect(); prepGoogle(); sync();
+  render('fade'); readRedirect(); prepGoogle(); sync(); autoRenew();
   if ('serviceWorker' in navigator && !DEMO && navigator.serviceWorker.controller) navigator.serviceWorker.addEventListener('controllerchange', () => { if (!S.active && !sheetOpen()) location.reload(); }, { once: true });
   if ('serviceWorker' in navigator && !DEMO) navigator.serviceWorker.register('sw.js').catch(() => {});
 })();

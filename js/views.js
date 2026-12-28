@@ -47,7 +47,7 @@ function row(e) {
     <button class="main" data-a="open" ${id} aria-expanded="${open}"><span class="when">${e.allDay ? 'Ganztägig' : `${hm(e.start)}–${hm(e.end)}`}${st === 'late' ? '<em>Verpasst</em>' : st === 'live' ? '<em>Jetzt</em>' : ''}</span>
       <span class="ttl">${title}</span>${e.loc ? `<span class="loc">${icon('map-pin')}${esc(e.loc)}</span>` : ''}</button>
     ${startBtn(e, 'mini') || `<span class="ricon">${icon(evIcon(e))}</span>`}</div>
-    ${open ? `<div class="more"><p>${esc(desc) || 'Keine Beschreibung.'}</p>${done ? '' : move}</div>` : st === 'late' && evening ? `<div class="more slim">${move}</div>` : ''}</li>`;
+    ${open ? `<div class="more"><p>${esc(desc) || 'Keine Beschreibung.'}</p><div class="btns">${done ? '' : move}<button class="soft danger" data-a="del" ${id}>${icon('trash-2')}Löschen</button></div></div>` : st === 'late' && evening ? `<div class="more slim">${move}</div>` : ''}</li>`;
 }
 function hero() {
   const now = Date.now(), today = ymd(now), evs = Object.values(S.events).filter(e => !e.allDay && !isDone(e));
@@ -187,7 +187,7 @@ function vSettings() {
       <li>Autorisierte JavaScript-Quelle: <code>${esc(location.origin)}</code></li>
       <li>Autorisierte Weiterleitungs-URI: <code>${esc(redirectUri())}</code></li>
       <li>Client-ID kopieren, oben einfügen, anmelden. Bei „Google hat diese App nicht überprüft“ auf <b>Weiter</b>: Es ist deine eigene App.</li></ol></details></section>
-  <section class="sec"><h2>Feedback</h2>${sw('sound', 'volume-2', 'Töne', 'Countdown und Timer-Ende')}${sw('vibe', 'vibrate', 'Vibration', 'Nur auf Android, das iPhone erlaubt es Web-Apps nicht')}${sw('remind', 'bell', 'Erinnerung 10 min vorher', 'Nur solange die App läuft. Neue Termine aus der App erinnern auch über Google Kalender')}</section>
+  <section class="sec"><h2>Verhalten</h2>${sw('sound', 'volume-2', 'Töne', 'Countdown und Timer-Ende')}${sw('vibe', 'vibrate', 'Vibration', 'Nur auf Android, das iPhone erlaubt es Web-Apps nicht')}${sw('auto', 'refresh-cw', 'Verbunden bleiben', 'Meldet sich selbst neu bei Google an, wenn der Zugriff abläuft')}${sw('remind', 'bell', 'Erinnerung 10 min vorher', 'Nur solange die App läuft. Neue Termine aus der App erinnern auch über Google Kalender')}</section>
   <section class="sec"><h2>Termin → Workout</h2><p>Steht der Text im Titel, gilt die Zuordnung. Die oberste passende gewinnt.</p>
     ${S.rules.map((r, i) => `<div class="rule"><input id="rq${i}" data-c="ruleQ" data-i="${i}" value="${esc(r.q)}" aria-label="Text im Titel"><select id="rt${i}" data-c="ruleT" data-i="${i}" aria-label="Ziel">${toOpts(r.to)}</select>${btn('ruleUp', 'chevron-up', 'Nach oben', `data-i="${i}" ${i ? '' : 'disabled'}`)}${btn('ruleDel', 'trash-2', 'Löschen', `data-i="${i}"`)}</div>`).join('')}
     <button class="soft wide" data-a="ruleAdd">${icon('plus')}Zuordnung</button></section>
