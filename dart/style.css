@@ -106,3 +106,4 @@ footer{padding-block:34px 44px}footer .w{display:flex;flex-wrap:wrap;gap:8px}
 .fin{display:grid;gap:12px;text-align:center;padding-top:10px}.cmp td,.cmp td:last-child,.cmp td:nth-child(2){font:800 24px/1 var(--h);text-align:center;width:30%}.cmp th{text-align:center;font-size:15px;border-top:1px solid var(--c2)}.cmp td:first-child{text-align:center}
 body:has(.count) #toast{bottom:auto;top:10px}
 @media(max-width:374px){.pl .v>div{grid-template-columns:repeat(3,36px)}.pl .r b{font-size:46px}}
+.wd{color:var(--lite)!important}.k .wd{display:block;padding:5px 12px 7px;border-top:1px solid var(--bg)}

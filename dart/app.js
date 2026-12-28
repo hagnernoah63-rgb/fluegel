@@ -146,11 +146,14 @@ function header() {
   h.innerHTML = `${board}<div class="w"><h1>${esc(T.name)}</h1><p class="live ${conn === 'on' && !open ? 'on' : ''}"><i></i>${s}</p>${DB ? '<div class="acts"><button class="btn main" data-do="share">Link teilen</button></div>' : ''}</div>`;
 }
 
+// Darts, die der Sieger im ganzen Spiel gebraucht hat (nur bei mitgezählten Spielen)
+const winDarts = m => { const x = m.res && (m.win === m.a ? m.res.sa : m.res.sb); return x && Number.isInteger(x.d) && x.d > 0 ? `${x.d} Darts` : ''; };
+
 function matchRow(m) {
   const c = id => !m.res ? '' : m.win === id ? 'win' : 'lose';
   const n = (id, t) => id ? `<span class="n ${c(id)}">${nm(id)}</span>` : `<span class="n tbd">${esc(t)}</span>`;
   const can = edit && m.a && m.b, tag = can ? 'button' : 'div';
-  return `<${tag} class="m" ${can ? `data-m="${m.id}"` : ''}><span class="a">${n(m.a, m.ta)}</span><span class="s">${m.res ? `<b>${m.res.a} : ${m.res.b}</b>` : `<small>Board ${m.board}</small>`}<small>${esc(m.label)}</small></span><span>${n(m.b, m.tb)}</span></${tag}>`;
+  return `<${tag} class="m" ${can ? `data-m="${m.id}"` : ''}><span class="a">${n(m.a, m.ta)}</span><span class="s">${m.res ? `<b>${m.res.a} : ${m.res.b}</b>` : `<small>Board ${m.board}</small>`}<small>${esc(m.label)}</small>${winDarts(m) ? `<small class="wd">${winDarts(m)}</small>` : ''}</span><span>${n(m.b, m.tb)}</span></${tag}>`;
 }
 
 // Laufender Zähler eines Spiels, nur wenn noch dieselben zwei Spieler antreten
@@ -176,7 +179,7 @@ function vCount(m, { l, st }) {
   const head = `<div class="ctop"><button data-do="leave" aria-label="Zurück">${ICO.back}</button><div><h2>${esc(m.label)}</h2><span>${T.start}, ${dbl ? 'Double' : 'Single'} Out, ${legs === 1 ? '1 Leg' : `First to ${legs} Legs`}, Board ${m.board}</span></div></div>${row(0)}${row(1)}`;
   if (over) {
     const line = (t, f) => `<tr><td>${f(0)}</td><th>${t}</th><td>${f(1)}</td></tr>`;
-    return `<div class="count">${head}<div class="fin"><h2>${nm(ids[st.win])} gewinnt ${st.legs[st.win]} : ${st.legs[1 - st.win]}</h2><table class="cmp">${line('Average', i => num(st.avg(i)))}${line('Darts', i => st.darts[i])}${line('Höchste Aufnahme', i => st.hi[i])}${line('180er', i => st.x180[i])}${line('Höchstes Finish', i => st.fin[i] || '–')}</table><button class="btn go" data-do="finish">Ergebnis speichern</button><button class="btn" data-do="undo">Letzten Dart zurück</button></div></div>`;
+    return `<div class="count">${head}<div class="fin"><h2>${nm(ids[st.win])} gewinnt ${st.legs[st.win]} : ${st.legs[1 - st.win]}</h2><p>mit ${st.darts[st.win]} Darts</p><table class="cmp">${line('Average', i => num(st.avg(i)))}${line('Darts', i => st.darts[i])}${line('Höchste Aufnahme', i => st.hi[i])}${line('180er', i => st.x180[i])}${line('Höchstes Finish', i => st.fin[i] || '–')}</table><button class="btn go" data-do="finish">Ergebnis speichern</button><button class="btn" data-do="undo">Letzten Dart zurück</button></div></div>`;
   }
   const k = n => `<button data-dart="${n}" ${n === 25 && mult === 'T' ? 'disabled' : ''}>${n}</button>`;
   return `<div class="count">${head}<div class="keys ${mult}">${range(1, 20).map(k).join('')}${k(25)}${k(0)}<button class="kd" data-mult="D" aria-pressed="${mult === 'D'}">DOUBLE</button><button class="kt" data-mult="T" aria-pressed="${mult === 'T'}">TRIPLE</button><button class="ku" data-do="undo" aria-label="Letzten Dart zurücknehmen" ${l.d.length ? '' : 'disabled'}>${ICO.undo}</button></div></div>`;
@@ -241,7 +244,7 @@ function vTree() {
   const card = m => {
     const l = (id, t, s) => `<span class="${m.res ? (m.win === id ? 'win' : 'lose') : id ? '' : 'tbd'}"><span style="all:unset">${id ? nm(id) : esc(t)}</span>${m.res ? `<b>${s}</b>` : ''}</span>`;
     const can = edit && m.a && m.b && !m.bye, tag = can ? 'button' : 'div';
-    return `<${tag} class="k" ${can ? `data-m="${m.id}"` : ''}>${l(m.a, m.ta, m.res?.a)}${l(m.b, m.tb, m.res?.b)}</${tag}>`;
+    return `<${tag} class="k" ${can ? `data-m="${m.id}"` : ''}>${l(m.a, m.ta, m.res?.a)}${l(m.b, m.tb, m.res?.b)}${winDarts(m) ? `<small class="wd">Sieg mit ${winDarts(m)}</small>` : ''}</${tag}>`;
   };
   return `<div class="w"><section>${P.duels.length ? `<h2>Entscheidungsspiele</h2><p class="mut">Der Sieger kommt ins Halbfinale.</p><div class="boards" style="margin:12px 0 28px">${P.duels.map(m => `<div><h3 style="margin-bottom:8px">${T.advance}. Platz ${P.groups[m.g].name}</h3>${card(m)}</div>`).join('')}</div>` : ''}<h2>K.-o.-Runde</h2><div class="tree">${P.rounds.map(r => `<div class="col"><h3>${r.name}</h3><div>${r.matches.map(card).join('')}</div></div>`).join('')}</div>${P.third ? `<h3 style="margin:18px 0 10px">Spiel um Platz 3</h3><div style="max-width:320px">${card(P.third)}</div>` : ''}</section></div>`;
 }
