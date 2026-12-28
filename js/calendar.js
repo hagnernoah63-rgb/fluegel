@@ -7,10 +7,10 @@ const redirectUri = () => location.origin + location.pathname.replace(/index\.ht
 
 function setToken(r) {
   if (r.scope && !r.scope.includes('calendar.events')) { toast('Bitte bei Google das Häkchen für den Kalender setzen.'); return; }
-  if (S.set.demo) { S.set.demo = false; S.events = {}; S.queue = []; S.days = {}; }
+  if (S.set.demo) { S.set.demo = false; S.events = {}; S.queue = []; S.days = {}; S.arch = {}; }
   S.set.token = { v: r.access_token, exp: Date.now() + (+r.expires_in || 3600) * 1000 };
   S.set.connected = true;
-  save('set', 'events', 'queue', 'days');
+  save('set', 'events', 'queue', 'days', 'arch');
   render(); sync();
 }
 const loadGis = () => window.google?.accounts?.oauth2 ? Promise.resolve() : new Promise((ok, no) => {
@@ -72,7 +72,7 @@ function readRedirect() {
 function disconnect() {
   try { window.google?.accounts?.oauth2?.revoke(S.set.token?.v, () => {}); } catch {}
   Object.assign(S.set, { token: null, connected: false, synced: 0, hint: '' });
-  S.events = {}; S.queue = []; save('set', 'events', 'queue'); render();
+  S.events = {}; S.queue = []; S.arch = {}; save('set', 'events', 'queue', 'arch'); render();
 }
 
 async function api(url, opt = {}) {
@@ -95,7 +95,8 @@ const fromG = g => ({
 
 // Änderung sofort lokal anwenden; die gleiche Funktion spielt offene Änderungen nach dem Laden erneut ein
 function applyOp(o) {
-  if (o.op === 'create') { S.events[o.id] = copy(o.ev); return; }
+  if (o.op === 'create' || o.op === 'restore') { S.events[o.id] = copy(o.ev); return; }
+  if (o.op === 'purge') return;
   if (o.op === 'delete') { delete S.events[o.id]; return; }
   const e = S.events[o.id]; if (!e) return;
   if (o.op === 'done') e.title = (o.v ? '✅ ' : '') + cleanTitle(e.title);
@@ -111,13 +112,30 @@ function change(o) {
   }
   save('events', 'queue'); updateDays(); sync();
 }
+// Termin erledigt: im Google Kalender löschen (nach 7 Sekunden, wegen Rückgängig), in der App als erledigt behalten
+function completeEvent(id, text) {
+  const e = S.events[id]; if (!e) return;
+  if (S.set.demo || !S.set.purge) { change({ op: 'done', id, v: true }); if (text) change({ op: 'append', id, text }); return; }
+  const known = S.arch[id], a = known || (S.arch[id] = copy(e));
+  a.title = '✅ ' + cleanTitle(a.title); if (text && !a.desc.includes(text)) a.desc = (a.desc ? a.desc + '\n\n' : '') + text;
+  S.events[id] = a;
+  for (const k in S.arch) if (Date.now() - (S.arch[k].allDay ? +fromYmd(S.arch[k].end) : S.arch[k].end) > 60 * DAY) delete S.arch[k];
+  save('arch', 'events');
+  if (!known) { change({ op: 'purge', id, at: Date.now() + 7000 }); setTimeout(sync, 7200); }
+}
+function reopenEvent(id) {
+  const a = S.arch[id]; if (!a) return change({ op: 'done', id, v: false });
+  delete S.arch[id]; const e = S.events[id] = { ...copy(a), title: cleanTitle(a.title) }, q = S.queue.find(x => x.op === 'purge' && x.id === id && !x.busy);
+  if (q) { S.queue = S.queue.filter(x => x !== q); save('queue', 'arch', 'events'); updateDays(); }
+  else { save('arch'); change({ op: 'restore', id, ev: copy(e) }); }
+}
 // Löschen geht erst nach 7 Sekunden an Google, so lange ist Rückgängig möglich
 function removeEvent(id) {
-  const old = copy(S.events[id]); change({ op: 'delete', id, at: Date.now() + 7000 }); setTimeout(sync, 7200);
+  const old = copy(S.events[id]), arch = S.arch[id]; delete S.arch[id]; save('arch'); change({ op: 'delete', id, at: Date.now() + 7000 }); setTimeout(sync, 7200);
   return () => {
     const q = S.queue.find(x => x.op === 'delete' && x.id === id);
     if (!S.set.demo && (!q || q.busy)) return toast('Schon im Kalender gelöscht.');
-    S.queue = S.queue.filter(x => x !== q); S.events[id] = old; save('events', 'queue'); updateDays();
+    S.queue = S.queue.filter(x => x !== q); S.events[id] = old; if (arch) S.arch[id] = arch; save('events', 'queue', 'arch'); updateDays();
   };
 }
 async function pushOp(o) {
@@ -128,7 +146,12 @@ async function pushOp(o) {
     try { await api(API, { method: 'POST', body: JSON.stringify(body) }); } catch (x) { if (x.status !== 409) throw x; }
     return;
   }
-  if (o.op === 'delete') { try { await api(url, { method: 'DELETE' }); } catch (x) { if (x.status !== 404 && x.status !== 410) throw x; } return; }
+  if (o.op === 'restore') { // aus dem Papierkorb holen, sonst neu anlegen
+    try { await api(url, { method: 'PATCH', body: JSON.stringify({ status: 'confirmed', summary: o.ev.title }) }); }
+    catch (x) { if (x.status === undefined || x.retry) throw x; o.nid ||= newId(); save('queue'); await pushOp({ op: 'create', id: o.nid, ev: o.ev }); }
+    return;
+  }
+  if (o.op === 'delete' || o.op === 'purge') { try { await api(url, { method: 'DELETE' }); } catch (x) { if (x.status !== 404 && x.status !== 410) throw x; } return; }
   let body;
   if (o.op === 'move') body = { start: gTime(o, 'start'), end: gTime(o, 'end') };
   else {
@@ -162,7 +185,7 @@ async function sync() {
       for (const g of r.items || []) if (g.status !== 'cancelled' && g.start && g.eventType !== 'workingLocation') got[g.id] = fromG(g);
       page = r.nextPageToken; if (r.summary?.includes('@')) mail = r.summary; // richtiges Konto für die stille Anmeldung
     } while (page);
-    S.set.hint = mail || S.set.hint; S.events = got; S.queue.forEach(applyOp);
+    S.set.hint = mail || S.set.hint; S.events = { ...got, ...S.arch }; S.queue.forEach(applyOp);
     S.set.synced = Date.now(); save('events', 'set'); updateDays();
   } catch (e) {
     S.queue.forEach(q => delete q.busy);

@@ -198,7 +198,7 @@ function finishWorkout() {
   if (!items.length) { go('today'); return toast('Nichts eingetragen, also nichts gespeichert.'); }
   const l = { id: newId(), date: Date.now(), dur: Math.round((Date.now() - A.start) / 1000), wid: A.wid, name: A.name, items, evId: A.evId };
   l.prs = findPRs(l); S.log.unshift(l); save('log');
-  if (A.evId && S.events[A.evId]) { change({ op: 'done', id: A.evId, v: true }); change({ op: 'append', id: A.evId, text: logText(l) }); } else l.evId = null;
+  if (A.evId && S.events[A.evId]) completeEvent(A.evId, logText(l)); else l.evId = null;
   updateDays(); finished = l; go('finish'); fx.win(); confetti();
 }
 let finished = null;

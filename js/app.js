@@ -40,8 +40,8 @@ const acts = {
     const e = S.events[d.id]; if (!e) return; const v = !isDone(e);
     v ? fx.tick() : fx.untick();
     el.closest('.row')?.classList.toggle('pop', v);
-    const flip = x => { change({ op: 'done', id: d.id, v: x }); render(); };
-    setTimeout(() => { flip(v); if (v) toast('Erledigt!', () => flip(false)); }, v && !calm.matches ? 330 : 0);
+    const flip = x => { x ? completeEvent(d.id) : reopenEvent(d.id); render(); };
+    setTimeout(() => { flip(v); if (v) toast(S.set.purge && !S.set.demo ? 'Erledigt und aus dem Kalender gelöscht' : 'Erledigt!', () => flip(false)); }, v && !calm.matches ? 330 : 0);
   },
   move(d) {
     const e = S.events[d.id], o = { start: e.start, end: e.end }, to = addDays(ymd(Date.now()), 1), days = Math.round((fromYmd(to) - fromYmd(e.allDay ? e.start : ymd(e.start))) / DAY);
@@ -167,7 +167,7 @@ const forms = {
     const old = S.tests.find(t => t.id === d.id);
     if (old) old.vals = vals; else {
       const e = S.events[d.ev], t = { id: newId(), date: e && !e.allDay ? ymd(e.start) : ymd(Date.now()), type: d.type, vals }; S.tests.push(t);
-      if (e) { change({ op: 'done', id: e.id, v: true }); change({ op: 'append', id: e.id, text: `${TESTS[d.type]}: ${testText(t)}` }); }
+      if (e) completeEvent(e.id, `${TESTS[d.type]}: ${testText(t)}`);
     }
     save('tests'); updateDays(); closeSheet(); fx.win(); histTab = 'tests'; go('history');
   },
