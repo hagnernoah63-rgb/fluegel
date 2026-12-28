@@ -74,6 +74,7 @@ form>div{display:grid;gap:18px}label,.f{display:grid;gap:6px;font-weight:600}
 #plist li span{flex:1;overflow-wrap:anywhere}#plist button{width:46px;height:46px;font-size:26px;color:var(--mut)}
 .seg{display:flex;flex-wrap:wrap;gap:6px}.seg button{flex:1 1 auto;min-width:46px;min-height:48px;padding:4px 12px;border-radius:6px;background:var(--c1);font:600 19px/1.1 var(--h)}
 .seg [aria-pressed=true]{background:var(--sisal);color:#1a1713}
+.how{display:grid;gap:16px}.how b{display:block;font:800 24px/1.15 var(--h)}
 .sum{background:var(--c1);border-radius:8px;padding:14px 16px}
 .err{color:#ff8d86;font-weight:600}
 

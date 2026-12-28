@@ -98,7 +98,7 @@ function open() {
   // #spieler=Anna,Ben füllt die Spielerliste vor, ohne dass Namen im Code stehen
   if (location.hash.startsWith('#spieler=')) {
     let names = ''; try { names = decodeURIComponent(location.hash.slice(9)); } catch { /* kaputter Link */ }
-    draft = { ...newDraft(), players: [] }; addNames(names);
+    draft = { players: [] }; addNames(names);
     history.replaceState(null, '', location.pathname);
   }
   const [, c, e] = location.hash.match(/^#([a-z0-9]{10,20})(\.e)?$/) || [];
@@ -111,7 +111,7 @@ function open() {
   if (edit) store.set('e:' + code, 1);
   raw = store.get('t:' + code); pend = store.get('p:' + code) || {};
   const d = clean(raw);
-  if (d) store.set('list', [{ code, name: d.name }, ...(store.get('list') || []).filter(x => x.code !== code)].slice(0, 6));
+  if (d) store.set('list', [{ code, name: d.name, at: d.draw }, ...(store.get('list') || []).filter(x => x.code !== code)].slice(0, 6));
   if (!raw && !DB) missing = true;
   connect(); refresh(); flush();
 }
@@ -156,7 +156,7 @@ function vPlan() {
   if (open.length) h += `<div class="now"><section class="w"><h2>Stechen nötig</h2><div class="boards">${open.map(([g, i]) => { const tag = edit ? 'button' : 'div'; return `<${tag} class="board" ${edit ? `data-tie="${i}"` : ''}><span class="t"><span>${g.name}</span><span>Gleichstand</span></span><span class="p">${g.open.ids.map(nm).join(', ')}</span><span class="vs">Jeder wirft einen Dart aufs Bull, der nächste Dart gewinnt.${edit ? ' Tippen zum Eintragen' : ''}</span></${tag}>`; }).join('')}</div></section></div>`;
   if (P.now.length) h += `<div class="now"><section class="w"><h2>Jetzt am Board</h2><div class="boards">${P.now.map(m => {
     const tag = edit ? 'button' : 'div';
-    return `<${tag} class="board" ${edit ? `data-m="${m.id}"` : ''}><span class="t"><span>Board ${m.board}</span><span>${esc(m.label)}</span></span><span class="p">${nm(m.a)}</span><span class="vs">gegen</span><span class="p">${nm(m.b)}</span><span class="vs">${T.start}, wer zuerst ${Plan.need(m.bo)} ${Plan.need(m.bo) === 1 ? 'Leg' : 'Legs'} hat${edit ? '. Tippen zum Eintragen' : ''}</span></${tag}>`;
+    return `<${tag} class="board" ${edit ? `data-m="${m.id}"` : ''}><span class="t"><span>Board ${m.board}</span><span>${esc(m.label)}</span></span><span class="p">${nm(m.a)}</span><span class="vs">gegen</span><span class="p">${nm(m.b)}</span><span class="vs">${T.start}, ${Plan.need(m.bo) === 1 ? '1 Leg' : `wer zuerst ${Plan.need(m.bo)} Legs hat`}${edit ? '. Tippen zum Eintragen' : ''}</span></${tag}>`;
   }).join('')}</div></section></div>`;
   const f = P.all.filter(m => !only || m.a === only || m.b === only), todo = f.filter(m => !m.res), done = f.filter(m => m.res).reverse();
   h += `<div class="w"><section><div class="top"><h2>Spielplan</h2><label for="only" class="mut">Nur Spiele von<select id="only"><option value="">allen</option>${T.players.map(p => `<option value="${p.id}" ${p.id === only ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label></div>
@@ -198,50 +198,33 @@ function render() {
 }
 
 /* ---------- Turnier anlegen ---------- */
-function newDraft() {
-  return store.get('draft') || { name: '', players: [], mode: 'gk', start: 501, groups: 2, advance: 2, boards: 1, boGroup: 1, boKo: 5, boFinal: 5, third: true };
-}
-// Wünsche bleiben im Entwurf stehen; gespielt wird mit dem, was zur Spielerzahl passt
-function fit(d) {
-  d = { ...d }; const L = Plan.limits(d.players.length || 2);
-  d.groups = Math.min(d.groups, L.maxG); d.boards = Math.min(d.boards, L.maxBoards);
-  d.advance = Math.max(d.groups === 1 ? 2 : 1, Math.min(d.advance, L.maxAdv(d.groups)));
-  return { d, L };
-}
-const preview = d => Plan.build({ ...d, players: d.players.map((name, i) => ({ id: 'p' + i, name })), results: {} });
+// Fester Modus: zwei ausgeloste Gruppen, die besten zwei über Kreuz ins Halbfinale, zwei Boards
+const MODUS = { mode: 'gk', start: 501, groups: 2, advance: 2, boards: 2, boGroup: 1, boKo: 5, boFinal: 5, third: true };
+const MIN = 6;
+const newDraft = () => ({ players: store.get('draft')?.players || [] });
 const range = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
-const seg = (d, k, opts) => { const o = opts.map(x => Array.isArray(x) ? x : [x, x]); return `<div class="seg" role="group">${o.map(([v, t]) => `<button type="button" id="s-${k}-${v}" data-set="${k}" data-v="${v}" aria-pressed="${String(d[k]) === String(v)}">${t}</button>`).join('')}</div>`; };
 
 function setup() {
   document.title = 'Dart-Turnier';
-  const { d, L } = fit(draft), n = d.players.length, foc = document.activeElement?.id, typed = $('#pname')?.value || '';
+  const n = draft.players.length, foc = document.activeElement?.id, typed = $('#pname')?.value || '', list = store.get('list') || [];
   store.set('draft', draft);
-  const bo = [1, 3, 5, 7].map(b => [b, Plan.need(b)]);
-  let sum = 'Mindestens 2 Spieler eintragen.';
-  if (n > 1) {
-    const p = preview(d);
-    const min = p.all.reduce((s, m) => s + [0, 1, 2.5, 4.1, 5.8][Plan.need(m.bo)] * (d.start === 301 ? 4 : 6), 0) / d.boards;
-    sum = `<b>${p.total} ${p.total === 1 ? 'Spiel' : 'Spiele'}</b> an ${d.boards} ${d.boards === 1 ? 'Board' : 'Boards'}, grob ${min < 60 ? Math.ceil(min / 10) * 10 + ' Minuten' : (Math.round(min / 30) / 2).toLocaleString('de') + ' Stunden'}.`;
-  }
-  const list = store.get('list') || [];
+  const legs = b => Plan.need(b) === 1 ? '1 Leg' : `wer zuerst ${Plan.need(b)} Legs hat`;
   $('#app').innerHTML = `<div class="w"><form id="f" autocomplete="off"><div>
     <h2>Wer spielt mit?</h2>
     <div class="add"><input type="text" id="pname" maxlength="200" placeholder="Name" aria-label="Name des Spielers" enterkeyhint="done"><button class="btn main">Hinzufügen</button></div>
-    <p class="mut">Mehrere Namen auf einmal: mit Komma trennen. ${n} von 32.</p>
-    <ol id="plist">${d.players.map((p, i) => `<li><span>${esc(p)}</span><button type="button" data-rm="${i}" aria-label="${esc(p)} entfernen">×</button></li>`).join('')}</ol>
-    ${list.length ? `<h3>Frühere Turniere</h3><div class="seg">${list.map(x => `<button type="button" data-open="${esc(x.code)}">${esc(x.name)}</button>`).join('')}</div>` : ''}
+    <p class="mut">${n} Spieler. Mehrere Namen auf einmal: mit Komma trennen.</p>
+    <ol id="plist">${draft.players.map((p, i) => `<li><span>${esc(p)}</span><button type="button" data-rm="${i}" aria-label="${esc(p)} entfernen">×</button></li>`).join('')}</ol>
   </div><div>
-    <h2>Wie wird gespielt?</h2>
-    <label for="tname">Name des Turniers<input type="text" id="tname" maxlength="40" value="${esc(d.name)}" placeholder="Dart-Turnier"></label>
-    <div class="f">Modus${seg(d, 'mode', [['gk', 'Gruppen + K.-o.'], ['rr', 'Jeder gegen jeden'], ['ko', 'Nur K.-o.']])}</div>
-    ${d.mode === 'gk' ? `<div class="f">Gruppen${seg(d, 'groups', range(1, L.maxG))}</div>${n > 1 ? `<div class="f">Weiter pro Gruppe${seg(d, 'advance', range(d.groups === 1 ? 2 : 1, L.maxAdv(d.groups)))}</div>` : ''}` : ''}
-    <div class="f">Boards${seg(d, 'boards', range(1, L.maxBoards))}</div>
-    <div class="f">Startpunkte${seg(d, 'start', [301, 501])}</div>
-    ${d.mode !== 'ko' ? `<div class="f">Legs zum Sieg${d.mode === 'gk' ? ' in der Gruppe' : ''}${seg(d, 'boGroup', bo)}</div>` : ''}
-    ${d.mode !== 'rr' ? `<div class="f">Legs zum Sieg in der K.-o.-Runde${seg(d, 'boKo', bo)}</div><div class="f">Legs zum Sieg im Finale${seg(d, 'boFinal', bo)}</div><div class="f">Spiel um Platz 3${seg(d, 'third', [[true, 'Ja'], [false, 'Nein']])}</div>` : ''}
-    <p class="sum">${sum}</p>
-    <button type="button" class="btn go" data-do="start" ${n < 2 ? 'disabled' : ''}>Auslosen und starten</button>
-    ${DB ? '' : '<p class="mut">Der Online-Speicher ist noch nicht eingerichtet. Bis dahin bleibt der Stand nur auf diesem Gerät.</p>'}
+    <h2>So wird gespielt</h2>
+    <ol class="how">
+      <li><b>Gruppenphase</b>${n < MIN ? 'Zwei ausgeloste Gruppen' : `Zwei ausgeloste Gruppen mit ${Math.ceil(n / 2)} und ${Math.floor(n / 2)} Spielern`}, jeder gegen jeden. ${MODUS.start}, ${legs(MODUS.boGroup)}, 3 Punkte pro Sieg.</li>
+      <li><b>Halbfinale</b>Der Erste jeder Gruppe gegen den Zweiten der anderen, ${legs(MODUS.boKo)}.</li>
+      <li><b>Finale und Platz 3</b>Auch hier gewinnt, ${legs(MODUS.boFinal)}.</li>
+    </ol>
+    <p class="sum">${n < MIN ? `Es braucht mindestens ${MIN} Spieler.` : `<b>${Plan.build({ ...MODUS, players: draft.players.map((name, i) => ({ id: 'p' + i, name })) }).total} Spiele</b> an ${MODUS.boards} Boards.`}</p>
+    <button type="button" class="btn go" data-do="start" ${n < MIN ? 'disabled' : ''}>Gruppen auslosen</button>
+    ${DB ? '' : '<p class="mut">Der Stand bleibt auf diesem Gerät.</p>'}
+    ${list.length ? `<h3>Frühere Turniere</h3><div class="seg">${list.map(x => `<button type="button" data-open="${esc(x.code)}">${esc(x.name)}${x.at ? `, ${new Date(x.at).toLocaleString('de', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' })}` : ''}</button>`).join('')}</div>` : ''}
   </div></form></div>`;
   $('#pname').value = typed;
   if (foc) document.getElementById(foc)?.focus({ preventScroll: true });
@@ -259,7 +242,8 @@ const newCode = () => [...crypto.getRandomValues(new Uint8Array(12))].map(b => '
 
 function start() {
   if ($('#pname').value.trim()) { addNames($('#pname').value); $('#pname').value = ''; }
-  const c = newCode(), t = { ...fit(draft).d, name: draft.name.trim() || 'Dart-Turnier', players: Plan.shuffle(draft.players).map((name, i) => ({ id: 'p' + i, name })), draw: Date.now() };
+  if (draft.players.length < MIN) return setup();
+  const c = newCode(), t = { ...MODUS, name: 'Dart-Turnier', players: Plan.shuffle(draft.players).map((name, i) => ({ id: 'p' + i, name })), draw: Date.now() };
   store.set('t:' + c, t); store.set('e:' + c, 1); store.set('draft', null);
   if (DB) store.set('p:' + c, { '': t });
   location.hash = c + '.e'; scrollTo(0, 0);
@@ -318,7 +302,7 @@ const acts = {
   doredraw() {
     const names = Plan.shuffle(T.players.map(p => p.name));
     const { results, ties, ...rest } = T;
-    save('', { ...rest, players: names.map((name, i) => ({ id: 'p' + i, name })), draw: Date.now() });
+    save('', { ...rest, ...MODUS, players: names.map((name, i) => ({ id: 'p' + i, name })), draw: Date.now() });
     $('#dlg').close(); scrollTo(0, 0);
   }
 };
@@ -337,12 +321,10 @@ document.addEventListener('click', e => {
     if (!m || m.a !== x.pa || m.b !== x.pb) return toast('Die Paarung hat sich gerade geändert. Bitte neu eintragen.');
     save('/results/' + x.id, { a, b: c, pa: x.pa, pb: x.pb });
   }
-  else if (d.set) { draft[d.set] = d.v === 'true' ? true : d.v === 'false' ? false : isNaN(d.v) ? d.v : +d.v; setup(); }
   else if (d.rm) { draft.players.splice(+d.rm, 1); setup(); }
   else if (d.open) location.hash = d.open;
   else if (d.send) send(d.send);
 });
 document.addEventListener('submit', e => { e.preventDefault(); addNames($('#pname').value); $('#pname').value = ''; setup(); $('#pname').focus(); });
-document.addEventListener('input', e => { if (e.target.id === 'tname') { draft.name = e.target.value; store.set('draft', draft); } });
 document.addEventListener('change', e => { if (e.target.id === 'only') { only = e.target.value; render(); } });
 open();

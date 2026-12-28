@@ -1,6 +1,6 @@
 # Dart-Turnier
 
-Turnierplan für 2 bis 32 Spieler: Gruppen + K.-o., jeder gegen jeden oder nur K.-o. Läuft ohne Build-Schritt unter `…/fluegel/dart/`.
+Turnierplan ab 6 Spielern: zwei ausgeloste Gruppen, Halbfinale über Kreuz, Spiel um Platz 3 und Finale an zwei Boards. Der Modus steht fest in `app.js` unter `MODUS`. Nach Änderungen `?v=` in `index.html` hochzählen. Läuft ohne Build-Schritt unter `…/fluegel/dart/`.
 
 ## Live auf mehreren Handys einrichten (einmalig, kostenlos)
 1. https://console.firebase.google.com öffnen → **Projekt erstellen** (Analytics kann aus bleiben).
