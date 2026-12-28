@@ -171,7 +171,7 @@ const Plan = (() => {
         const from = i => prev[i].bye ? (prev[i].ta === 'Freilos' ? prev[i].tb : prev[i].ta) : `Sieger ${nm} ${i + 1}`;
         for (let i = 0; i < prev.length; i += 2) next.push({ id: `k${n / 2}_${i / 2}`, phase: 'k', a: prev[i].win || null, b: prev[i + 1].win || null, ta: from(i), tb: from(i + 1) });
         if (n === 4 && t.third && !prev.some(m => m.bye))
-          third = settle({ id: 'k3', phase: 'k', a: prev[0].lose || null, b: prev[1].lose || null, ta: 'Verlierer Halbfinale 1', tb: 'Verlierer Halbfinale 2', label: 'Spiel um Platz 3', bo: t.boKo });
+          third = settle({ id: 'k3', phase: 'k', a: prev[0].lose || null, b: prev[1].lose || null, ta: 'Verlierer Halbfinale 1', tb: 'Verlierer Halbfinale 2', label: 'Spiel um Platz 3', bo: t.boFinal });
         cur = next;
       }
       rounds.forEach(r => {

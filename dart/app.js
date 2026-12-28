@@ -37,7 +37,7 @@ function clean(d) {
   for (const [g, l] of Object.entries(d.ties || {})) ties[g] = Object.values(l || {}).filter(Array.isArray);
   const live = {};
   for (const [k, l] of Object.entries(d.live || {})) if (l && (l.first === 0 || l.first === 1)) live[k] = { pa: l.pa, pb: l.pb, first: l.first, out: l.out === 's' ? 's' : 'd', d: (l.d ? Object.values(l.d) : Object.values(l.t || {}).map(x => 'V' + x)).filter(X01.valid).slice(0, 2500) };
-  return { name: String(d.name || 'Dart-Turnier').slice(0, 40), start: n(d.start, 101, 1001, 501), mode, groups, advance: n(d.advance, 1, L.maxAdv(groups), 1), boards: n(d.boards, 1, L.maxBoards, 1), boGroup: bo(d.boGroup), boKo: bo(d.boKo), boFinal: bo(d.boFinal), third: !!d.third, players, results, ties, live, out: d.out === 's' ? 's' : 'd', draw: d.draw || 0 };
+  return { name: String(d.name || 'Dart-Turnier').slice(0, 40), start: n(d.start, 101, 1001, 501), mode, groups, advance: n(d.advance, 1, L.maxAdv(groups), 1), boards: n(d.boards, 1, L.maxBoards, 1), boGroup: bo(d.boGroup), boKo: bo(d.boKo), boFinal: MODUS.boFinal, third: !!d.third, players, results, ties, live, out: d.out === 's' ? 's' : 'd', draw: d.draw || 0 };
 }
 
 let raw = null;
@@ -275,7 +275,7 @@ function render() {
 
 /* ---------- Turnier anlegen ---------- */
 // Fester Modus: zwei ausgeloste Gruppen, die besten zwei über Kreuz ins Halbfinale, zwei Boards
-const MODUS = { mode: 'gk', start: 501, groups: 2, advance: 2, boards: 2, boGroup: 1, boKo: 5, boFinal: 5, third: true };
+const MODUS = { mode: 'gk', start: 501, groups: 2, advance: 2, boards: 2, boGroup: 1, boKo: 5, boFinal: 3, third: true };
 const MIN = 6;
 const newDraft = () => ({ players: store.get('draft')?.players || [] });
 const range = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
