@@ -8,6 +8,7 @@ const DB = DART_DB.replace(/\/+$/, '');
 
 let code = '', edit = false, T = null, P = null, tab = 'plan', only = '', conn = 'off', missing = false;
 let pend = {}, es = null, sending = false, draft = null;
+let cnt = null, buf = '';
 
 /* ---------- Speicher und Live-Abgleich (Firebase REST + EventSource, ohne SDK) ---------- */
 const url = (c, p = '') => `${DB}/t/${c}${p}.json`;
@@ -34,7 +35,9 @@ function clean(d) {
   for (const [k, r] of Object.entries(d.results || {})) if (r && Number.isInteger(r.a) && Number.isInteger(r.b) && r.a !== r.b) results[k] = r;
   const ties = {};
   for (const [g, l] of Object.entries(d.ties || {})) ties[g] = Object.values(l || {}).filter(Array.isArray);
-  return { name: String(d.name || 'Dart-Turnier').slice(0, 40), start: n(d.start, 101, 1001, 501), mode, groups, advance: n(d.advance, 1, L.maxAdv(groups), 1), boards: n(d.boards, 1, L.maxBoards, 1), boGroup: bo(d.boGroup), boKo: bo(d.boKo), boFinal: bo(d.boFinal), third: !!d.third, players, results, ties, draw: d.draw || 0 };
+  const live = {};
+  for (const [k, l] of Object.entries(d.live || {})) if (l && (l.first === 0 || l.first === 1)) live[k] = { pa: l.pa, pb: l.pb, first: l.first, out: l.out === 's' ? 's' : 'd', t: Object.values(l.t || {}).filter(X01.possible).slice(0, 900) };
+  return { name: String(d.name || 'Dart-Turnier').slice(0, 40), start: n(d.start, 101, 1001, 501), mode, groups, advance: n(d.advance, 1, L.maxAdv(groups), 1), boards: n(d.boards, 1, L.maxBoards, 1), boGroup: bo(d.boGroup), boKo: bo(d.boKo), boFinal: bo(d.boFinal), third: !!d.third, players, results, ties, live, out: d.out === 's' ? 's' : 'd', draw: d.draw || 0 };
 }
 
 let raw = null;
@@ -103,7 +106,8 @@ function open() {
   }
   const [, c, e] = location.hash.match(/^#([a-z0-9]{10,20})(\.e)?$/) || [];
   if (es) es.close();
-  es = null; raw = T = P = null; pend = {}; missing = false; code = c || ''; tab = 'plan'; only = '';
+  es = null; raw = T = P = null; pend = {}; missing = false; code = c || ''; tab = 'plan'; only = ''; buf = '';
+  cnt = code ? store.get('c:' + code) : null;
   $('#dlg').close();
   if (!code) { draft ||= newDraft(); return render(); }
   draft = null;
@@ -135,7 +139,7 @@ const board = (() => {
 })();
 
 function header() {
-  const h = $('#head'); h.className = T ? '' : 'big';
+  const h = $('#head'); h.hidden = false; h.className = T ? '' : 'big';
   if (!T) { h.innerHTML = `${board}<div class="w"><h1>Dart-Turnier</h1><p>Spieler eintragen, auslosen, loswerfen.</p></div>`; return; }
   const open = Object.keys(pend).length;
   const s = conn === 'local' ? 'Nur auf diesem Gerät' : conn === 'err' ? 'Kein Zugriff auf den Online-Speicher' : open ? 'Wird gesendet, sobald Netz da ist' : conn === 'on' ? 'Live' : 'Verbinde …';
@@ -149,6 +153,57 @@ function matchRow(m) {
   return `<${tag} class="m" ${can ? `data-m="${m.id}"` : ''}><span class="a">${n(m.a, m.ta)}</span><span class="s">${m.res ? `<b>${m.res.a} : ${m.res.b}</b>` : `<small>Board ${m.board}</small>`}<small>${esc(m.label)}</small></span><span>${n(m.b, m.tb)}</span></${tag}>`;
 }
 
+// Laufender Zähler eines Spiels, nur wenn noch dieselben zwei Spieler antreten
+function liveOf(m) {
+  const l = m && !m.res && m.a && m.b && T.live[m.id];
+  return l && l.pa === m.a && l.pb === m.b ? { l, st: X01.state(l, T.start, Plan.need(m.bo)) } : null;
+}
+
+function vCount(m, { l, st }) {
+  const dbl = l.out === 'd', p = st.turn, ids = [m.a, m.b], over = st.win !== null;
+  const way = over ? null : X01.way(st.rest[p], dbl);
+  const side = i => `<div class="side ${!over && p === i ? 'on' : ''}"><span class="n">${nm(ids[i])}</span><b>${st.rest[i]}</b><span>${m.bo > 1 ? `Legs ${st.legs[i]}, ` : ''}Schnitt ${st.n[i] ? (st.sum[i] / st.n[i]).toFixed(1).replace('.', ',') : '0'}</span><span>${st.last[i] === null ? '&nbsp;' : `Zuletzt ${st.last[i]}`}</span></div>`;
+  const head = `<div class="ctop"><button class="btn" data-do="leave">Zurück</button><span>Board ${m.board}, ${esc(m.label)}${m.bo > 1 ? `, Leg ${st.leg}` : ''}</span><button class="btn" data-do="undo" ${l.t.length ? '' : 'disabled'}>Rückgängig</button></div><div class="sides">${side(0)}${side(1)}</div>`;
+  if (over) return `<div class="count">${head}<div class="fin"><h2>${nm(ids[st.win])} gewinnt ${st.legs[st.win]} : ${st.legs[1 - st.win]}</h2><button class="btn go" data-do="finish">Ergebnis speichern</button><p class="mut">Vertippt? Oben auf „Rückgängig“ tippen.</p></div></div>`;
+  return `<div class="count">${head}
+    <p class="way">${way ? `Weg zum Check: <b>${way.join(', ')}</b>` : `${nm(ids[p])} ist dran`}</p>
+    <div class="ent"><output id="buf">${buf || '<span>Punkte der Aufnahme</span>'}</output></div>
+    <div class="quick">${[26, 41, 45, 60, 85, 100, 140, 180].map(x => `<button data-hit="${x}">${x}</button>`).join('')}</div>
+    <div class="pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(x => `<button data-key="${x}">${x}</button>`).join('')}<button data-key="C" aria-label="Löschen">←</button><button data-key="0">0</button><button data-key="OK" class="ok">OK</button></div>
+    <div class="quick two"><button data-hit="0">Überworfen / 0</button>${way ? `<button class="chk" data-hit="${st.rest[p]}">${st.rest[p]} gecheckt</button>` : ''}</div></div>`;
+}
+
+let lock = null;
+const awake = async on => { try { if (on && !lock) { lock = await navigator.wakeLock.request('screen'); lock.onrelease = () => { lock = null; }; } else if (!on && lock) { await lock.release(); lock = null; } } catch { /* nicht unterstützt */ } };
+
+function goCount(id) { cnt = id; buf = ''; store.set('c:' + code, id); render(); scrollTo(0, 0); }
+function startCount(first) {
+  const { id, pa, pb } = $('#who').dataset, m = P.all.find(m => m.id === id);
+  $('#dlg').close();
+  if (!m || m.a !== pa || m.b !== pb) return toast('Die Paarung hat sich gerade geändert.');
+  save('/live/' + id, { pa, pb, first, out: T.out, t: [] }); goCount(id);
+}
+function hit(x) {
+  const m = P.all.find(m => m.id === cnt), v = liveOf(m); if (!v || v.st.win !== null) return;
+  const p = v.st.turn, c = X01.check(v.st.rest[p], x, v.l.out === 'd');
+  buf = '';
+  if (!c.ok) { toast(c.why); return render(); }
+  const l = { ...v.l, t: [...v.l.t, c.score] }, st = X01.state(l, T.start, Plan.need(m.bo));
+  save('/live/' + cnt, l);
+  if (c.bust) toast('Überworfen, zählt 0.');
+  else if (st.legWin !== null && st.win === null) toast(`Leg für ${T.players.find(q => q.id === [m.a, m.b][p]).name}.`);
+}
+function key(k) {
+  if (k === 'OK') return buf === '' ? toast('Erst die Punkte eingeben.') : hit(+buf);
+  buf = k === 'C' ? buf.slice(0, -1) : +(buf + k) <= 180 ? String(+(buf + k)) : buf;
+  $('#buf').innerHTML = buf || '<span>Punkte der Aufnahme</span>';
+}
+document.addEventListener('keydown', e => {
+  if (!cnt || !$('.pad') || $('#dlg').open || e.ctrlKey || e.metaKey) return;
+  const k = /^\d$/.test(e.key) ? e.key : { Backspace: 'C', Enter: 'OK' }[e.key];
+  if (k) { e.preventDefault(); key(k); }
+});
+
 function vPlan() {
   let h = '';
   if (P.over && P.champ) h += `<div class="now"><section class="w champ"><h2>Turniersieg</h2><b>${nm(P.champ)}</b><p>Platz 2: ${nm(P.second)}${P.bronze ? `, Platz 3: ${nm(P.bronze)}` : ''}</p></section></div>`;
@@ -156,7 +211,8 @@ function vPlan() {
   if (open.length) h += `<div class="now"><section class="w"><h2>Stechen nötig</h2><div class="boards">${open.map(([g, i]) => { const tag = edit ? 'button' : 'div'; return `<${tag} class="board" ${edit ? `data-tie="${i}"` : ''}><span class="t"><span>${g.name}</span><span>Gleichstand</span></span><span class="p">${g.open.ids.map(nm).join(', ')}</span><span class="vs">Jeder wirft einen Dart aufs Bull, der nächste Dart gewinnt.${edit ? ' Tippen zum Eintragen' : ''}</span></${tag}>`; }).join('')}</div></section></div>`;
   if (P.now.length) h += `<div class="now"><section class="w"><h2>Jetzt am Board</h2><div class="boards">${P.now.map(m => {
     const tag = edit ? 'button' : 'div';
-    return `<${tag} class="board" ${edit ? `data-m="${m.id}"` : ''}><span class="t"><span>Board ${m.board}</span><span>${esc(m.label)}</span></span><span class="p">${nm(m.a)}</span><span class="vs">gegen</span><span class="p">${nm(m.b)}</span><span class="vs">${T.start}, ${Plan.need(m.bo) === 1 ? '1 Leg' : `wer zuerst ${Plan.need(m.bo)} Legs hat`}${edit ? '. Tippen zum Eintragen' : ''}</span></${tag}>`;
+    const x = liveOf(m), pl = (id, i) => `<span class="p">${nm(id)}${x ? `<b>${x.st.rest[i]}</b>` : ''}</span>`;
+    return `<${tag} class="board" ${edit ? `data-m="${m.id}"` : ''}><span class="t"><span>Board ${m.board}</span><span>${esc(m.label)}</span></span>${pl(m.a, 0)}<span class="vs">${x && m.bo > 1 ? `Legs ${x.st.legs.join(' : ')}` : 'gegen'}</span>${pl(m.b, 1)}<span class="vs">${T.start}, ${Plan.need(m.bo) === 1 ? '1 Leg' : `wer zuerst ${Plan.need(m.bo)} Legs hat`}${edit ? x ? '. Tippen zum Weiterzählen' : '. Tippen zum Zählen' : ''}</span></${tag}>`;
   }).join('')}</div></section></div>`;
   const f = P.all.filter(m => !only || m.a === only || m.b === only), todo = f.filter(m => !m.res), done = f.filter(m => m.res).reverse();
   h += `<div class="w"><section><div class="top"><h2>Spielplan</h2><label for="only" class="mut">Nur Spiele von<select id="only"><option value="">allen</option>${T.players.map(p => `<option value="${p.id}" ${p.id === only ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label></div>
@@ -188,6 +244,12 @@ function render() {
     return;
   }
   document.title = T.name;
+  if (cnt) {
+    const m = P.all.find(m => m.id === cnt), v = edit && liveOf(m);
+    if (v) { $('#head').hidden = true; awake(true); const f = document.activeElement?.dataset?.key; app.innerHTML = vCount(m, v); if (f) $(`[data-key="${f}"]`)?.focus({ preventScroll: true }); return; }
+    cnt = null; store.set('c:' + code, null);
+  }
+  awake(false);
   const tabs = [['plan', 'Spielplan'], T.mode !== 'ko' && ['table', T.mode === 'rr' ? 'Tabelle' : 'Gruppen'], T.mode !== 'rr' && ['tree', 'K.-o.-Baum']].filter(Boolean);
   if (!tabs.some(t => t[0] === tab)) tab = 'plan';
   const sx = $('.tree')?.scrollLeft, foc = document.activeElement?.id;
@@ -254,7 +316,10 @@ const dlg = h => { $('#dlg').innerHTML = h; if (!$('#dlg').open) $('#dlg').showM
 function dMatch(id) {
   const m = P.all.find(m => m.id === id); if (!m) return;
   const f = Plan.need(m.bo), b = (a, c) => `<button data-res="${a}:${c}" aria-pressed="${!!m.res && m.res.a === a && m.res.b === c}">${a} : ${c}</button>`;
-  dlg(`<h2>Wer hat gewonnen?</h2><p class="mut">${esc(m.label)}, Board ${m.board}</p><div class="duo" data-id="${m.id}" data-pa="${m.a}" data-pb="${m.b}"><div><b>${nm(m.a)}</b>${range(0, f - 1).map(l => b(f, l)).join('')}</div><div><b>${nm(m.b)}</b>${range(0, f - 1).map(l => b(l, f)).join('')}</div></div><div class="row">${m.res ? '<button class="btn del" data-do="clear">Ergebnis löschen</button>' : '<span></span>'}<button class="btn" data-do="close">Abbrechen</button></div>`);
+  if (liveOf(m)) return goCount(id);
+  const count = m.res ? '' : `<h2>Wer fängt an?</h2><p class="mut">${esc(m.label)}, Board ${m.board}. Danach zählst du hier jede Aufnahme mit.</p><div class="who" id="who" data-id="${m.id}" data-pa="${m.a}" data-pb="${m.b}"><button class="btn go" data-first="0">${nm(m.a)}</button><button class="btn go" data-first="1">${nm(m.b)}</button></div>
+    <div class="seg" role="group" aria-label="Auschecken">${[['d', 'Double Out'], ['s', 'Single Out']].map(([v, t]) => `<button data-out="${v}" aria-pressed="${T.out === v}">${t}</button>`).join('')}</div>`;
+  dlg(`${count}${m.res ? `<h2>Ergebnis ändern</h2><p class="mut">${esc(m.label)}, Board ${m.board}</p>` : '<h3 style="margin-top:26px">Oder nur das Ergebnis eintragen</h3>'}<div class="duo" data-id="${m.id}" data-pa="${m.a}" data-pb="${m.b}"><div><b>${nm(m.a)}</b>${range(0, f - 1).map(l => b(f, l)).join('')}</div><div><b>${nm(m.b)}</b>${range(0, f - 1).map(l => b(l, f)).join('')}</div></div><div class="row">${m.res ? '<button class="btn del" data-do="clear">Ergebnis löschen</button>' : '<span></span>'}<button class="btn" data-do="close">Abbrechen</button></div>`);
 }
 let tie = null;
 function dTie(g) {
@@ -292,6 +357,17 @@ async function send(u) {
 const acts = {
   start, share: dShare, names: dNames, redraw: dRedraw, close: () => $('#dlg').close(),
   new() { location.hash = ''; scrollTo(0, 0); },
+  leave() { cnt = null; buf = ''; store.set('c:' + code, null); render(); scrollTo(0, 0); },
+  undo() {
+    const v = liveOf(P.all.find(m => m.id === cnt)); if (!v || !v.l.t.length) return;
+    buf = ''; save('/live/' + cnt, { ...v.l, t: v.l.t.slice(0, -1) });
+  },
+  finish() {
+    const id = cnt, m = P.all.find(m => m.id === id), v = liveOf(m); if (!v || v.st.win === null) return;
+    const [a, b] = v.st.legs; cnt = null; store.set('c:' + code, null);
+    save('/results/' + id, { a, b, pa: m.a, pb: m.b }); save('/live/' + id, null);
+    scrollTo(0, 0); toast('Ergebnis gespeichert.');
+  },
   clear() { save('/results/' + $('.duo').dataset.id, null); $('#dlg').close(); },
   savenames() {
     const v = new Map([...document.querySelectorAll('[data-p]')].map(i => [i.dataset.p, i.value.trim()]));
@@ -301,7 +377,7 @@ const acts = {
   },
   doredraw() {
     const names = Plan.shuffle(T.players.map(p => p.name));
-    const { results, ties, ...rest } = T;
+    const { results, ties, live, ...rest } = T;
     save('', { ...rest, ...MODUS, players: names.map((name, i) => ({ id: 'p' + i, name })), draw: Date.now() });
     $('#dlg').close(); scrollTo(0, 0);
   }
@@ -315,6 +391,10 @@ document.addEventListener('click', e => {
   else if (d.m) dMatch(d.m);
   else if (d.tie) dTie(+d.tie);
   else if (d.rank) rank(d.rank);
+  else if (d.first) startCount(+d.first);
+  else if (d.out) { save('/out', d.out); dMatch($('#who').dataset.id); }
+  else if (d.key) key(d.key);
+  else if (d.hit) hit(+d.hit);
   else if (d.res) {
     const [a, c] = d.res.split(':').map(Number), x = $('.duo').dataset, m = P.all.find(m => m.id === x.id);
     $('#dlg').close();

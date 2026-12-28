@@ -90,3 +90,19 @@ dialog::backdrop{background:#000b}
 footer{padding-block:34px 44px}footer .w{display:flex;flex-wrap:wrap;gap:8px}
 @media(max-width:520px){nav button{padding:0 11px;flex:1}.acts{max-width:100%}.disc{top:42%}#head.big .w{min-height:300px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+.board .p{display:flex;justify-content:space-between;gap:12px}.board .p b{color:var(--sisal)}
+.who{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:16px 0 12px}
+.count{max-width:620px;margin:auto;padding:10px 12px 20px;display:grid;gap:10px}
+.ctop{display:flex;align-items:center;justify-content:space-between;gap:8px;text-align:center;color:var(--mut);font-size:15px}.ctop .btn{color:var(--ink);padding:4px 12px;flex:none}
+.sides{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.side{display:grid;gap:2px;padding:12px 14px;border-radius:8px;background:var(--c1);font-size:15px;color:var(--mut)}.side.on{background:var(--green);color:#fff}
+.side .n{font:600 24px/1.1 var(--h);color:var(--ink);overflow-wrap:anywhere}.side b{font:800 clamp(68px,21vw,120px)/.95 var(--h);color:var(--ink);font-variant-numeric:tabular-nums}
+.way{min-height:26px;text-align:center}.way b{font:800 24px/1 var(--h);color:var(--lite)}
+.ent output{display:grid;place-items:center;height:56px;border-radius:6px;background:var(--sisal);color:#1a1713;font:800 40px/1 var(--h)}.ent span{font:400 17px B,sans-serif;color:#5b5346}
+.quick{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}.quick.two{grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}
+.quick button{min-height:46px;border-radius:6px;background:var(--c1);font:600 21px var(--h)}.quick .chk{background:var(--red);font-weight:800}
+.pad{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.pad button{min-height:56px;border-radius:6px;background:var(--c2);font:800 28px var(--h);touch-action:manipulation}.pad .ok{background:var(--green)}
+.fin{display:grid;gap:14px;text-align:center;padding-top:20px}
+body:has(.count) #toast{bottom:auto;top:64px}
+@media(max-height:800px) and (max-width:620px){.count{gap:7px;padding:6px 12px 8px}.side{padding:7px 12px}.side b{font-size:60px}.side .n{font-size:21px}.ent output{height:44px;font-size:32px}.pad button{min-height:46px}.quick button{min-height:40px}.ctop .btn{min-height:40px}}
