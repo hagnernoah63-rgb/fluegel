@@ -1,0 +1,205 @@
+// Start, Navigation, Klicks, Wischen
+const DEMO = (() => { try { return self !== top || !!window.claude; } catch { return true; } })();
+const app = document.getElementById('app'), nav = document.getElementById('nav');
+const VIEWS = { today: vToday, week: vWeek, workouts: vWorkouts, history: vHistory, settings: vSettings, run: vRun, finish: vFinish };
+const NAV = [['today', 'sun', 'Heute'], ['week', 'calendar-days', 'Woche'], ['workouts', 'dumbbell', 'Workouts'], ['history', 'trending-up', 'Verlauf']];
+const PLUS = `<button class="plus" data-a="add" aria-label="Neuer Termin">${icon('plus')}</button>`;
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+
+function render(anim) {
+  const old = new Map([...app.querySelectorAll('[data-fl]')].map(e => [e.dataset.fl, e.getBoundingClientRect().top]));
+  const bars = [...app.querySelectorAll('.track>i')].map(e => e.style.width);
+  app.innerHTML = VIEWS[view]();
+  document.body.dataset.view = view;
+  app.className = anim || '';
+  nav.innerHTML = NAV.map(([v, i, l]) => `<button data-a="go" data-v="${v}" ${v === view ? 'aria-current="page"' : ''}>${icon(i)}<span>${l}</span></button>`).flatMap((b, i) => i === 2 ? [PLUS, b] : b).join('');
+  nav.hidden = view === 'run' || view === 'finish';
+  if (!calm.matches) {
+    if (!anim) app.querySelectorAll('[data-fl]').forEach(e => { const o = old.get(e.dataset.fl), d = o - e.getBoundingClientRect().top; if (d) e.animate([{ transform: `translateY(${d}px)` }, { transform: 'none' }], { duration: 420, easing: 'cubic-bezier(.2,.9,.25,1)' }); });
+    app.querySelectorAll('.track>i').forEach((e, i) => { if (bars[i] && bars[i] !== e.style.width) e.animate([{ width: bars[i] }, { width: e.style.width }], { duration: 500, easing: 'ease-out' }); });
+  }
+  paintTimer();
+}
+function go(v, anim = 'fade') { view = v; openId = null; document.getElementById('toast').className = ''; render(anim); scrollTo(0, 0); }
+
+let toastT;
+function toast(msg, undo) {
+  const t = document.getElementById('toast');
+  t.innerHTML = `<span>${esc(msg)}</span>${undo ? '<button>Rückgängig</button>' : ''}`;
+  t.className = 'on'; if (undo) t.querySelector('button').onclick = () => { t.className = ''; undo(); };
+  clearTimeout(toastT); toastT = setTimeout(() => t.className = '', undo ? 6000 : 4000);
+}
+function shiftDay(n) { day = n ? addDays(day, n) : ymd(Date.now()); openId = null; render(n > 0 ? 'right' : n < 0 ? 'left' : 'fade'); }
+
+const acts = {
+  go: d => { if (d.v === 'today') day = ymd(Date.now()); go(d.v); },
+  day: d => shiftDay(+d.n), goday: d => { day = d.d; go('today'); },
+  open: d => { openId = openId === d.id ? null : d.id; render(); },
+  check(d, el) {
+    const e = S.events[d.id]; if (!e) return; const v = !isDone(e);
+    v ? fx.tick() : fx.untick();
+    el.closest('.row')?.classList.toggle('pop', v);
+    const flip = x => { change({ op: 'done', id: d.id, v: x }); render(); };
+    setTimeout(() => { flip(v); if (v) toast('Erledigt!', () => flip(false)); }, v && !calm.matches ? 330 : 0);
+  },
+  move(d) {
+    const e = S.events[d.id], o = { start: e.start, end: e.end }, to = addDays(ymd(Date.now()), 1), days = Math.round((fromYmd(to) - fromYmd(e.allDay ? e.start : ymd(e.start))) / DAY);
+    const sh = t => { if (e.allDay) return addDays(t, days); const x = new Date(t); x.setDate(x.getDate() + days); return x.getTime(); };
+    change({ op: 'move', id: d.id, allDay: e.allDay, start: sh(e.start), end: sh(e.end) }); openId = null; render();
+    toast('Auf morgen verschoben', () => { change({ op: 'move', id: d.id, allDay: e.allDay, ...o }); render(); });
+  },
+  add: () => { if (view !== 'today') day = ymd(Date.now()); sheet(addSheet); document.getElementById('add-t').focus(); },
+  close: () => { closeSheet(); render(); },
+  start(d) { if (S.active) { sheet(() => `${shHead('Es läuft noch ein Workout')}<div class="col"><button class="cta" data-a="resume">Weiter: ${esc(S.active.name)}</button><button class="soft wide danger" data-a="restart" data-w="${esc(d.w)}" data-id="${esc(d.id || '')}">Verwerfen und neu starten</button></div>`); return; } startWorkout(d.w, d.id); },
+  restart: d => { closeSheet(); S.active = null; startWorkout(d.w, d.id); },
+  resume: () => { closeSheet(); keepAwake(true); go('run'); },
+  // Workout
+  val(d) { const A = S.active; A.val = Math.max(0, A.val + +d.n); const o = document.getElementById('val'); o.textContent = A.val; if (!calm.matches) o.animate([{ transform: `translateY(${d.n > 0 ? 14 : -14}px)`, opacity: .4 }, { transform: 'none', opacity: 1 }], 140); vibe(10); save('active'); },
+  setDone() { const A = S.active, st = A.steps[A.i]; fx.tick(); stepDone({ ex: st.ex, v: S.ex[st.ex].kind === 'check' ? 1 : A.val }); },
+  hold() { startTimer('work', holdPhases(S.ex[S.active.steps[S.active.i].ex])); vibe(25); render(); },
+  runStart() { const st = S.active.steps[S.active.i]; startTimer('work', st.t === 'int' ? intPhases(st) : [{ l: st.name, s: st.s, k: 'work' }]); vibe(25); render(); },
+  cfg(d) { const st = S.active.steps[S.active.i], min = { rest: 0, setRest: 0, s: 60 }[d.k] ?? 1; st[d.k] = Math.max(min, st[d.k] + +d.n); save('active'); render(); },
+  tadd(d) { const T = S.active.timer; T.end += d.n * 1000; T.ph[T.i].s = Math.max(1, T.ph[T.i].s + +d.n); lastSec = null; save('active'); tickTimer(); paintTimer(); },
+  tpause() { const T = S.active.timer; if (T.left == null) T.left = T.end - Date.now(); else { T.end = Date.now() + T.left; T.left = null; } save('active'); render(); },
+  tdone: () => timerFinishEarly(),
+  back: () => stepBack(),
+  skip() { const A = S.active; if (A.timer?.what === 'rest') return timerFinishEarly(); stepDone({ skip: true }); },
+  quit: () => sheet(quitSheet),
+  quitSave: () => { closeSheet(); finishWorkout(); },
+  quitDrop: () => { closeSheet(); S.active = null; keepAwake(false); save('active'); go('today'); },
+  logEvent() {
+    const l = finished, id = newId(), end = l.date;
+    change({ op: 'create', id, ev: { id, title: '✅ ' + l.name, loc: '', desc: logText(l), allDay: false, start: end - Math.max(60, l.dur) * 1000, end } });
+    l.evId = id; save('log'); render(); toast('Termin angelegt');
+  },
+  level(d) { const x = S.ex[d.x]; x.lvl++; save('ex'); fx.win(); render(); toast(`${x.name}: jetzt ${x.levels[x.lvl]}`, () => { x.lvl--; save('ex'); render(); }); },
+  // Verlauf
+  tab: d => { histTab = d.t; render('fade'); },
+  log: d => sheet(() => logSheet(d.id)),
+  logDel(d) { const old = S.log; S.log = S.log.filter(l => l.id !== d.id); save('log'); closeSheet(); render(); toast('Eintrag gelöscht', () => { S.log = old; save('log'); render(); }); },
+  test(d) { const e = S.events[d.id]; if (e) testType = /sprint|30\s*m/i.test(e.title) ? '30m' : '3km'; sheet(() => testSheet(S.events[d.id])); },
+  ttype: d => { testType = d.t; sheet(() => testSheet(S.events[d.id])); },
+  testEdit: d => sheet(() => testSheet(null, S.tests.find(t => t.id === d.id))),
+  testDel: d => { S.tests = S.tests.filter(t => t.id !== d.id); save('tests'); closeSheet(); render(); },
+  // Bearbeiten
+  edit: d => sheet(() => editSheet(d.w)),
+  newWorkout() { const id = 'W' + Date.now().toString(36); S.workouts[id] = { name: 'Mein Workout', icon: 'dumbbell', blocks: [] }; save('workouts'); render(); sheet(() => editSheet(id)); },
+  wkDel: d => { delete S.workouts[d.w]; S.rules = S.rules.filter(r => r.to !== d.w); save('workouts', 'rules'); closeSheet(); render(); },
+  num(d) { const p = d.p.split('.'), k = p.pop(), o = at(p.join('.')); o[k] = Math.max(+d.min, o[k] + +d.n); if (k === 'lo' && o.hi < o.lo) o.hi = o.lo; if (k === 'hi' && o.lo > o.hi) o.lo = o.hi; save('ex', 'workouts'); reSheet(); },
+  blkUp: d => { const b = S.workouts[d.w].blocks, i = +d.i; [b[i - 1], b[i]] = [b[i], b[i - 1]]; save('workouts'); reSheet(); },
+  blkDel: d => { S.workouts[d.w].blocks.splice(+d.i, 1); save('workouts'); reSheet(); },
+  exDel: d => { const b = S.workouts[d.w].blocks; b[d.i].ex.splice(+d.j, 1); save('workouts'); reSheet(); },
+  // Einstellungen
+  connect: () => connect(), redirect: () => connectRedirect(), sync: () => { sync(); toast('Kalender wird geladen'); },
+  disconnect: () => { const q = S.queue.length; if (q) return sheet(() => `${shHead('Noch nicht übertragen')}<p>${q} Änderungen fehlen noch bei Google und gehen verloren.</p><div class="col"><button class="cta" data-a="close">Abbrechen</button><button class="soft wide danger" data-a="reallyOff">Trotzdem trennen</button></div>`); disconnect(); },
+  reallyOff: () => { closeSheet(); disconnect(); },
+  ruleUp: d => { const i = +d.i, r = S.rules; [r[i - 1], r[i]] = [r[i], r[i - 1]]; save('rules'); render(); },
+  ruleDel: d => { S.rules.splice(+d.i, 1); save('rules'); render(); },
+  ruleAdd: () => { S.rules.unshift({ q: '', to: 'A' }); save('rules'); render(); document.getElementById('rq0').focus(); },
+  demo: () => { startDemo(); day = ymd(Date.now()); go('today'); },
+  demoOff: () => { S.set.demo = false; S.events = {}; S.days = {}; updateDays(); save('set', 'events'); render(); },
+  export() {
+    if (DEMO) return toast('Export geht erst in der fertigen App.');
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([exportJSON()], { type: 'application/json' })); a.download = `fluegel-${ymd(Date.now())}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  },
+  import: () => document.getElementById('file').click(),
+};
+const reSheet = () => { const open = [...dlg().querySelectorAll('details')].map(x => x.open); sheet(sheetFn); dlg().querySelectorAll('details').forEach((x, i) => x.open = !!open[i]); };
+
+const changes = {
+  toggle(d, el) { S.set[d.k] = el.checked; save('set'); if (d.k === 'remind' && el.checked && 'Notification' in window && !DEMO) Notification.requestPermission().then(p => { if (p !== 'granted') toast('Mitteilungen sind im Browser blockiert.'); }).catch(() => {}); if (el.checked) fx.tick(); },
+  cid(d, el) { S.set.clientId = el.value.trim(); save('set'); prepGoogle(); },
+  ruleQ(d, el) { S.rules[d.i].q = el.value.trim(); save('rules'); }, ruleT(d, el) { S.rules[d.i].to = el.value; save('rules'); },
+  text(d, el) { const p = d.p.split('.'), k = p.pop(); if (el.value.trim()) at(p.join('.'))[k] = el.value.trim(); save('ex', 'workouts'); },
+  lvl(d, el) { S.ex[d.x].lvl = +el.value; save('ex'); },
+  exAdd(d, el) {
+    let id = el.value; if (!id) return;
+    if (id[0] === '+') { const kind = id.slice(1); id = 'x' + Date.now().toString(36); S.ex[id] = { name: 'Neue Übung', kind, ...(kind === 'hold' ? { s: 30 } : { lo: 8, hi: 12 }), levels: [], lvl: 0 }; }
+    S.workouts[d.w].blocks[d.i].ex.push(id); save('ex', 'workouts'); reSheet();
+  },
+  blkAdd(d, el) {
+    const b = { sets: { t: 'sets', ex: [], sets: 3, rest: 90 }, circuit: { t: 'circuit', ex: [], sets: 3, rest: 60 }, time: { t: 'time', name: 'Einlaufen', s: 600 }, int: { t: 'int', name: 'Intervalle', sets: 1, rounds: 8, work: 30, rest: 30, wl: 'Schnell', rl: 'Locker', setRest: 120, srl: 'Satzpause' } }[el.value];
+    if (b) { S.workouts[d.w].blocks.push(b); save('workouts'); reSheet(); }
+  },
+  async file(d, el) { try { importJSON(await el.files[0].text()); updateDays(); render(); toast('Daten importiert'); } catch (e) { toast(e instanceof SyntaxError ? 'Die Datei ist beschädigt.' : e.message); } el.value = ''; },
+};
+const forms = {
+  add(f) {
+    const [h, m] = f.get('h').split(':').map(Number), s = fromYmd(day); s.setHours(h, m); const id = newId();
+    change({ op: 'create', id, remind: S.set.remind, ev: { id, title: f.get('t').trim(), loc: '', desc: '', allDay: false, start: s.getTime(), end: addMin(s.getTime(), +f.get('m')) } });
+    closeSheet(); render(); toast('Termin angelegt');
+  },
+  log(f, d) {
+    const l = S.log.find(x => x.id === d.id);
+    const parsed = [];
+    for (const [k, v] of f) { if (k === '_dur') continue; if (v.trim() && !/^\d+(\s*[\/,\s]\s*\d+)*$/.test(v.trim())) return toast(`${S.ex[k].name}: bitte so eintragen: 7/5/5/4`); parsed.push([k, (v.match(/\d+/g) || []).map(Number)]); }
+    for (const [k, vals] of parsed) {
+      let it = l.items.find(i => i.ex === k);
+      if (!vals.length) { l.items = l.items.filter(i => i !== it); continue; }
+      if (!it) { const x = S.ex[k]; l.items.push(it = { ex: k, name: x.name, kind: x.kind, side: x.side || '', lvl: x.lvl, hi: x.hi, n: S.workouts[l.wid] ? buildSteps(l.wid).filter(s => s.ex === k).length : vals.length }); }
+      it.vals = vals;
+    }
+    l.dur = Math.round((parseInt(f.get('_dur')) || 0) * 60) || 0; if (l.items.some(i => i.ex !== 'klimm') || l.id !== 'start-2026-12-28') delete l.partial;
+    save('log'); closeSheet(); render(); toast('Gespeichert');
+  },
+  test(f, d) {
+    const p = s => { s = String(s || '').trim().replace(',', '.'); if (!s) return null; const m = s.match(/^(\d+):([0-5]?\d(?:\.\d+)?)$/); return m ? +m[1] * 60 + +m[2] : /^\d+(\.\d+)?$/.test(s) ? +s : NaN; };
+    let vals = [...f.values()].map(p).filter(v => v != null);
+    if (!vals.length || vals.some(v => !(v > 0)) || (d.type === '6x30' && vals.length < 2)) return toast(d.type === '3km' ? 'Bitte so eintragen: 12:30' : 'Bitte Sekunden eintragen, z. B. 4,35');
+    if (d.type === '3km' && vals[0] < 60) return toast('Bitte so eintragen: 12:30');
+    if (d.type === '6x30') vals.sort((a, b) => a - b);
+    const old = S.tests.find(t => t.id === d.id);
+    if (old) old.vals = vals; else {
+      const e = S.events[d.ev], t = { id: newId(), date: e && !e.allDay ? ymd(e.start) : ymd(Date.now()), type: d.type, vals }; S.tests.push(t);
+      if (e) { change({ op: 'done', id: e.id, v: true }); change({ op: 'append', id: e.id, text: `${TESTS[d.type]}: ${testText(t)}` }); }
+    }
+    save('tests'); updateDays(); closeSheet(); fx.win(); histTab = 'tests'; go('history');
+  },
+};
+
+document.addEventListener('click', e => {
+  unlockAudio();
+  if (e.target === dlg()) { closeSheet(); return render(); }
+  const el = e.target.closest('[data-a]'); if (el && !el.disabled) acts[el.dataset.a]?.(el.dataset, el);
+});
+document.addEventListener('change', e => { const el = e.target.closest('[data-c]'); if (el) changes[el.dataset.c]?.(el.dataset, el); });
+document.addEventListener('submit', e => { e.preventDefault(); forms[e.target.dataset.f]?.(new FormData(e.target), e.target.dataset); });
+
+let tx = null, ty;
+app.addEventListener('touchstart', e => { tx = view === 'today' && e.touches.length === 1 ? e.touches[0].clientX : null; ty = e.touches[0].clientY; }, { passive: true });
+app.addEventListener('touchend', e => { if (tx == null) return; const dx = e.changedTouches[0].clientX - tx, dy = e.changedTouches[0].clientY - ty; tx = null; if (Math.abs(dx) > 70 && Math.abs(dy) < 45) shiftDay(dx < 0 ? 1 : -1); });
+
+function paintTimer() {
+  const A = S.active; if (view !== 'run' || !A) return;
+  const c = document.getElementById('clock'); if (c) c.textContent = mmss((Date.now() - A.start) / 1000);
+  const T = A.timer, r = document.getElementById('ring'); if (!T || !r) return;
+  const left = Math.max(0, T.left ?? T.end - Date.now()), s = Math.ceil(left / 1000), el = document.getElementById('tsec'), txt = s >= 100 || T.ph[T.i].s >= 100 ? mmss(s) : String(s);
+  r.style.strokeDashoffset = RING * Math.min(1, left / (T.ph[T.i].s * 1000));
+  if (el.textContent !== txt) { el.textContent = txt; el.className = s <= 3 ? 'last' : ''; if (s <= 3 && !calm.matches) el.animate([{ transform: 'scale(1.25)' }, { transform: 'none' }], 300); }
+}
+(function loop() { if (S.active?.timer && view === 'run') { tickTimer(); paintTimer(); } requestAnimationFrame(loop); })();
+
+// Jede Sekunde: Uhr. Alle 15 s: Startseite und Erinnerungen
+let n = 0, lastDay = ymd(Date.now()); const told = new Set();
+setInterval(() => {
+  if (S.active) { if (view !== 'run' || document.hidden) tickTimer(); else if (!S.active.timer) paintTimer(); }
+  if (++n % 15) return;
+  const t = ymd(Date.now()); if (t !== lastDay) { if (day === lastDay) day = t; lastDay = t; updateDays(); if (view === 'today') render(); }
+  if (view === 'today') { const h = document.getElementById('hero'); if (h) h.outerHTML = hero(); }
+  if (S.set.remind) for (const e of Object.values(S.events)) {
+    const d = e.start - Date.now(); if (e.allDay || isDone(e) || d <= 0 || d > 6e5 || told.has(e.id + e.start)) continue;
+    told.add(e.id + e.start); const msg = `In ${inTime(d)}: ${cleanTitle(e.title)}`; toast(msg); fx.count();
+    if ('Notification' in window && Notification.permission === 'granted') navigator.serviceWorker?.ready.then(r => r.showNotification(msg, { body: [hm(e.start), e.loc].filter(Boolean).join(' · '), icon: 'icons/icon-192.png', tag: e.id })).catch(() => {});
+  }
+}, 1000);
+document.addEventListener('visibilitychange', () => { if (document.hidden) return; if (S.active && view === 'run') keepAwake(true); sync(); if (view === 'today' && !sheetOpen()) render(); });
+addEventListener('online', () => { prepGoogle(); sync(); }); addEventListener('offline', paintSync);
+
+(async () => {
+  await loadAll(); S.queue.forEach(q => delete q.busy);
+  if (DEMO && !Object.values(S.events).some(e => !e.allDay && ymd(e.start) === ymd(Date.now()))) startDemo();
+  updateDays();
+  if (S.active) { view = 'run'; keepAwake(true); }
+  render('fade'); readRedirect(); prepGoogle(); sync();
+  if ('serviceWorker' in navigator && !DEMO) navigator.serviceWorker.register('sw.js').catch(() => {});
+})();
