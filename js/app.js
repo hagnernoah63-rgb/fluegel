@@ -201,5 +201,6 @@ addEventListener('online', () => { prepGoogle(); sync(); }); addEventListener('o
   updateDays();
   if (S.active) { view = 'run'; keepAwake(true); }
   render('fade'); readRedirect(); prepGoogle(); sync();
+  if ('serviceWorker' in navigator && !DEMO && navigator.serviceWorker.controller) navigator.serviceWorker.addEventListener('controllerchange', () => { if (!S.active && !sheetOpen()) location.reload(); }, { once: true });
   if ('serviceWorker' in navigator && !DEMO) navigator.serviceWorker.register('sw.js').catch(() => {});
 })();

@@ -176,7 +176,7 @@ function vSettings() {
   const on = S.set.connected;
   return `<header class="top">${btn('go', 'chevron-left', 'Zurück', 'data-v="today"')}<h1>Einstellungen</h1></header>${syncBar()}
   <section class="sec"><h2>Google Kalender</h2>
-    ${on ? `<p class="ok">${icon('cloud-check')}Verbunden${S.set.synced ? `, zuletzt geladen ${hm(S.set.synced)}` : ''}</p>` : `<p>Einmal einrichten, dauert etwa 10 Minuten. Am besten am Computer.</p>`}
+    ${on ? `<p class="ok">${icon('cloud-check')}Verbunden${S.set.synced ? `, zuletzt geladen ${hm(S.set.synced)}` : ''}</p>` : `<p>${S.set.clientId ? 'Melde dich mit dem Google-Konto an, in dem dein Kalender liegt.' : 'Einmal einrichten, dauert etwa 10 Minuten. Am besten am Computer.'}</p>`}
     <label class="fld">Client-ID<input id="cid" data-c="cid" value="${esc(S.set.clientId)}" placeholder="…apps.googleusercontent.com" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
     <div class="btns"><button class="cta" data-a="connect">${on ? 'Neu anmelden' : 'Mit Google anmelden'}</button>${on ? `<button class="soft" data-a="sync">${icon('refresh-cw')}Jetzt laden</button><button class="soft" data-a="disconnect">Trennen</button>` : ''}<button class="soft" data-a="redirect">Ohne Popup anmelden</button></div>
     <details ${on || S.set.clientId ? '' : 'open'}><summary>${icon('chevron-down')}So bekommst du die Client-ID</summary><ol class="steps">
