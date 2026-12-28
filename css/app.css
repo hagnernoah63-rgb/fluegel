@@ -130,3 +130,8 @@ dialog{border:0;padding:0;color:var(--ink);background:var(--c1);width:100%;max-w
 .lvs{display:grid;gap:8px}.lvs li{background:var(--c2);border-radius:14px;padding:10px 14px;color:#cdd4ce;font-size:16px}.lvs b{display:block;color:var(--ink);font:600 19px var(--h)}.lvs .c{background:#2d3314}.lvs .c b{color:var(--neon)}.mus{margin-top:14px;color:var(--mut)}.mus b{color:var(--ink)}a.soft{text-decoration:none}
 .exl{display:grid;gap:8px;margin-top:8px}.exl button{display:flex;align-items:center;gap:14px;text-align:left;background:var(--c2);border-radius:16px;padding:8px 12px;min-height:76px}.exl .fig{width:84px;flex:none;display:grid;place-items:center}.exl b{flex:1;font:600 21px/1.1 var(--h)}
 .pair figure{display:flex;flex-direction:column;justify-content:flex-end}
+.goal{display:inline-flex;align-items:center;gap:6px;margin:6px 0 2px;padding:5px 14px 5px 10px;border-radius:18px;background:#2d3314;color:var(--neon);font:700 21px var(--h);white-space:nowrap}.goal .i{width:19px;height:19px}.cnt small{display:block}
+.hit output{color:var(--green)}.hit .goal{background:#173d28;color:var(--green)}.lvup{color:var(--neon);margin:0}
+.ng{grid-column:1/-1;display:flex;gap:10px;align-items:flex-start;color:var(--mut);font-size:16px}.ng .i{width:20px;height:20px;color:var(--neon);margin-top:2px}.ng b{color:var(--neon);font:700 20px var(--h)}.ng small{display:block}.tc .ng{margin-top:8px}.tc .ng .i{width:20px}
+.goals{display:flex;align-items:center;gap:8px;font:600 21px var(--h)}.goals .i{color:var(--neon)}.goals b{font-weight:800}
+.sum li{align-items:center}.sum small{display:block}.sum .i{width:18px;height:18px;color:var(--green);vertical-align:-3px;margin-right:6px}.exl small{display:block;font-family:B,sans-serif;font-size:15px;margin-top:3px}

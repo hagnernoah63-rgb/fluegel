@@ -122,20 +122,22 @@ function vWorkouts() {
 const TESTS = { '3km': '3 km', '30m': '30 m Sprint', '6x30': '6× 30 m' };
 const num = (n, d = 2) => n.toFixed(d).replace('.', ',');
 const testText = t => t.type === '3km' ? mmss(t.vals[0]) + ' min' : t.type === '30m' ? num(Math.min(...t.vals)) + ' s' : `${num(Math.min(...t.vals))} / ${num(Math.max(...t.vals))} s`;
+const testGoal = (k, ts, best) => k === '3km' ? `unter ${mmss(Math.floor(best * .99))} min` : k === '30m' ? `${num(best - .02)} s` : `langsamster Sprint unter ${num(Math.min(...ts.map(t => Math.max(...t.vals))) - .03)} s`;
 function vHistory() {
   const tabs = [['log', 'Workouts'], ['ex', 'Übungen'], ['tests', 'Tests']];
   let h = '';
   if (histTab === 'log') h = S.log.map(l => `<button class="hl" data-a="log" data-id="${esc(l.id)}"><span class="wdate"><b>${new Date(l.date).getDate()}</b>${new Date(l.date).toLocaleDateString('de-DE', { month: 'short' })}</span><span class="hm"><b>${esc(l.name)}</b><span>${esc(logText(l))}${l.partial ? ' · Rest folgt' : ''}</span></span>${l.prs?.length ? `<span class="pr">${icon('trophy')}${l.prs.length}</span>` : ''}${icon('chevron-right')}</button>`).join('') || '<p class="hint">Noch kein Workout.</p>';
   if (histTab === 'ex') h = Object.entries(S.ex).filter(([, x]) => x.kind !== 'check').map(([id, x]) => {
     const all = S.log.flatMap(l => l.items.filter(i => i.ex === id && i.vals.length).map(i => ({ ...i, date: l.date }))), last = all[0], best = Math.max(0, ...all.filter(i => i.lvl === x.lvl).flatMap(i => i.vals));
-    const up = last && canLevel(last);
+    const up = last && canLevel(last), goal = last && !up && goalFor(id, last.n || last.vals.length);
     return `<div class="xr ${up ? 'up' : ''}"><div><button class="xn" data-a="guide" data-x="${esc(id)}"><b>${esc(x.name)}</b>${icon('circle-help')}</button><small>${esc(x.levels[x.lvl] || (x.kind === 'hold' ? `${x.s} s halten` : `Ziel ${x.lo === x.hi ? x.hi : x.lo + '–' + x.hi}`))}</small></div>
       <div class="xv"><b>${last ? last.vals.join('/') : '–'}</b><small>${best ? 'Bestwert ' + best : 'Noch keine Werte'}</small></div>
+      ${goal ? `<p class="ng">${icon('flag')}<span>Nächstes Mal <b>${goal.vals.join('/')}${x.kind === 'hold' ? ' s' : ''}</b><small>${esc(goal.why)}</small></span></p>` : ''}
       ${up ? `<button class="go" data-a="level" data-x="${esc(id)}">${icon('chevron-up')}Nächste Stufe! ${esc(x.levels[x.lvl + 1])}</button>` : ''}</div>`;
   }).join('');
   if (histTab === 'tests') h = Object.entries(TESTS).map(([k, n]) => {
     const ts = S.tests.filter(t => t.type === k).sort((a, b) => b.date.localeCompare(a.date)), v = t => Math.min(...t.vals), best = ts.length ? Math.min(...ts.map(v)) : 0;
-    return `<section class="tc"><h2>${n}</h2>${k === '6x30' && ts.length ? '<small>schnellster / langsamster</small>' : ''}${ts.map((t, i) => { const p = ts[i + 1], d = p ? v(t) - v(p) : 0; return `<button data-a="testEdit" data-id="${esc(t.id)}"><span>${fmtDay(t.date, { day: 'numeric', month: 'short', year: 'numeric' })}</span><b>${testText(t)}</b>${v(t) === best ? icon('trophy') : ''}${p && d ? `<em class="${d < 0 ? 'good' : 'bad'}">${d < 0 ? '−' : '+'}${k === '3km' ? mmss(Math.abs(d)) : num(Math.abs(d))}</em>` : ''}</button>`; }).join('') || '<p class="hint">Noch kein Test.</p>'}</section>`;
+    return `<section class="tc"><h2>${n}</h2>${k === '6x30' && ts.length ? '<small>schnellster / langsamster</small>' : ''}${ts.map((t, i) => { const p = ts[i + 1], d = p ? v(t) - v(p) : 0; return `<button data-a="testEdit" data-id="${esc(t.id)}"><span>${fmtDay(t.date, { day: 'numeric', month: 'short', year: 'numeric' })}</span><b>${testText(t)}</b>${v(t) === best ? icon('trophy') : ''}${p && d ? `<em class="${d < 0 ? 'good' : 'bad'}">${d < 0 ? '−' : '+'}${k === '3km' ? mmss(Math.abs(d)) : num(Math.abs(d))}</em>` : ''}</button>`; }).join('') || '<p class="hint">Noch kein Test.</p>'}${ts.length && S.set.goals ? `<p class="ng">${icon('flag')}<span>Nächstes Ziel <b>${testGoal(k, ts, best)}</b></span></p>` : ''}</section>`;
   }).join('') + `<button class="cta" data-a="test">${icon('plus')}Test eintragen</button>`;
   return `${topbar('Verlauf')}<div class="tabs">${tabs.map(([k, n]) => `<button data-a="tab" data-t="${k}" aria-pressed="${k === histTab}">${n}</button>`).join('')}</div><div class="hist">${h}</div>`;
 }
@@ -164,9 +166,9 @@ function vRun() {
     const grp = st.group ? `<div class="grp"><span>${st.gl}</span>${st.group.map(id => `<b class="${id === st.ex ? 'c' : ''}">${esc(S.ex[id].name)}</b>`).join('')}</div>` : '';
     body = `<div class="rx">${grp}<h1>${esc(x.name)}</h1><p class="sub">${[lvl, alt, x.side && x.kind === 'reps' ? 'pro ' + x.side : ''].filter(Boolean).map(esc).join(' · ')}</p>
       <div class="dots">${dots}<span>${st.gl === 'Zirkel' && st.group ? 'Runde' : 'Satz'} ${st.r + 1} von ${st.n}</span></div></div>`;
-    if (x.kind === 'reps') body += `<div class="cnt">${btn('val', 'minus', 'Weniger', 'data-n="-1"')}<div><output id="val">${A.val}</output><small>Ziel ${x.lo === x.hi ? x.hi : x.lo + '–' + x.hi}${last ? ` · zuletzt ${last.join('/')}` : ''}</small></div>${btn('val', 'plus', 'Mehr', 'data-n="1"')}</div>
-      ${x.tip ? `<p class="tip">${esc(x.tip)}</p>` : ''}<button class="cta huge" data-a="setDone">${icon('check')}Satz fertig</button>`;
-    else if (x.kind === 'hold') body += `<div class="cnt hold"><div><output>${x.s}</output><small>Sekunden${x.side ? ' pro ' + x.side : ''}</small></div></div>${x.tip ? `<p class="tip">${esc(x.tip)}</p>` : ''}<button class="cta huge" data-a="hold">${icon('play')}Start</button>`;
+    if (x.kind === 'reps') body += `<div class="cnt ${A.val >= (st.goal ?? Infinity) ? 'hit' : ''}">${btn('val', 'minus', 'Weniger', 'data-n="-1"')}<div><output id="val">${A.val}</output>${st.goal != null ? `<span class="goal">${icon('flag')}Ziel heute: ${st.goal}</span>` : ''}<small>${last ? `Zuletzt ${last.join('/')}` : `Bereich ${x.lo === x.hi ? x.hi : x.lo + '–' + x.hi}`}</small></div>${btn('val', 'plus', 'Mehr', 'data-n="1"')}</div>
+      ${st.up && !A.res.some(r => r.ex === st.ex) ? `<button class="soft wide lvup" data-a="levelRun" data-x="${esc(st.ex)}">${icon('chevron-up')}Nächste Stufe: ${esc(x.levels[x.lvl + 1])}</button>` : `<p class="tip">${esc(st.why || x.tip || '')}</p>`}<button class="cta huge" data-a="setDone">${icon('check')}Satz fertig</button>`;
+    else if (x.kind === 'hold') body += `<div class="cnt hold"><div><output>${st.goal || x.s}</output><small>Sekunden${x.side ? ' pro ' + x.side : ''}</small></div></div><p class="tip">${esc(st.why || x.tip || '')}</p><button class="cta huge" data-a="hold">${icon('play')}Start</button>`;
     else body += `<div class="cnt hold"><div><output>${st.r + 1}<sub>/${st.n}</sub></output></div></div>${x.tip ? `<p class="tip">${esc(x.tip)}</p>` : ''}<button class="cta huge" data-a="setDone">${icon('check')}Geschafft</button>`;
   } else {
     const s = (k, l, d, u = '') => `<div class="cfg"><span>${l}</span>${btn('cfg', 'minus', l + ' weniger', `data-k="${k}" data-n="${-d}"`)}<b>${k === 's' ? Math.round(st.s / 60) : st[k]}${u}</b>${btn('cfg', 'plus', l + ' mehr', `data-k="${k}" data-n="${d}"`)}</div>`;
@@ -179,12 +181,15 @@ function vRun() {
 function vFinish() {
   const l = finished; if (!l) { view = 'today'; return vToday(); }
   const n = streak(), ups = l.items.filter(canLevel), reps = totalReps(l);
+  const gi = l.items.filter(i => i.goal?.length), hit = gi.filter(goalHit).length;
+  const nextGoal = it => { const g = it.ex && S.ex[it.ex] && goalFor(it.ex, it.n || it.vals.length); return !g ? '' : g.up ? 'nächste Stufe' : g.vals.join('/') + (it.kind === 'hold' ? ' s' : ''); };
   return `<div class="win"><div class="burst">${icon('trophy')}</div><h1>Workout geschafft!</h1><p>${esc(l.name)}</p>
     <div class="stats"><div><b>${mmss(l.dur)}</b><span>Dauer</span></div>${reps ? `<div><b>${reps}</b><span>Wiederholungen</span></div>` : ''}<div class="${l.prs.length ? 'hot' : ''}"><b>${l.prs.length}</b><span>${l.prs.length === 1 ? 'Rekord' : 'Rekorde'}</span></div></div>
     <div class="bigstreak">${icon('flame')}<b>${n}</b> ${n === 1 ? 'Tag' : 'Tage'} am Stück</div>
     ${l.prs.map(p => `<div class="prr">${icon('trophy')}<span>${esc(p.name)}</span><b>${p.v} ${p.u}</b><small>vorher ${p.old}</small></div>`).join('')}
     ${ups.map(it => `<div class="prr lv">${icon('chevron-up')}<span>${esc(it.name)}<small>Nächste Stufe!</small></span><button class="go" data-a="level" data-x="${esc(it.ex)}">${esc(S.ex[it.ex].levels[it.lvl + 1])}</button></div>`).join('')}
-    <ul class="sum">${l.items.map(it => `<li>${it.txt ? esc(it.txt) : `<span>${esc(it.name)}</span><b>${esc(it.kind === 'check' ? it.vals.length + '×' : it.vals.join('/') + (it.kind === 'hold' ? ' s' : ''))}</b>`}</li>`).join('')}</ul>
+    ${gi.length ? `<div class="goals">${icon('flag')}<b>${hit} von ${gi.length}</b> Zielen geschafft</div>` : ''}
+    <ul class="sum">${l.items.map(it => `<li class="${goalHit(it) ? 'ok' : ''}">${it.txt ? esc(it.txt) : `<span>${goalHit(it) ? icon('check') : ''}${esc(it.name)}${nextGoal(it) ? `<small>Nächstes Mal: ${esc(nextGoal(it))}</small>` : ''}</span><b>${esc(it.kind === 'check' ? it.vals.length + '×' : it.vals.join('/') + (it.kind === 'hold' ? ' s' : ''))}</b>`}</li>`).join('')}</ul>
     ${l.evId ? `<p class="hint">${icon(S.set.demo ? 'info' : 'calendar')}${S.set.demo ? 'Im Beispieltag abgehakt, mit Zusammenfassung in der Beschreibung.' : S.queue.length ? 'Termin abgehakt. Google bekommt es, sobald du verbunden bist.' : 'Termin im Kalender abgehakt, Zusammenfassung angehängt.'}</p>` : `<button class="soft wide" data-a="logEvent">${icon('calendar-plus')}In den Kalender eintragen</button>`}
     <button class="cta huge" data-a="go" data-v="today">Fertig</button></div>`;
 }
@@ -207,7 +212,7 @@ function vSettings() {
       <li>Autorisierte JavaScript-Quelle: <code>${esc(location.origin)}</code></li>
       <li>Autorisierte Weiterleitungs-URI: <code>${esc(redirectUri())}</code></li>
       <li>Client-ID kopieren, oben einfügen, anmelden. Bei „Google hat diese App nicht überprüft“ auf <b>Weiter</b>: Es ist deine eigene App.</li></ol></details></section>
-  <section class="sec"><h2>Verhalten</h2>${sw('sound', 'volume-2', 'Töne', 'Countdown und Timer-Ende')}${sw('vibe', 'vibrate', 'Vibration', 'Nur auf Android, das iPhone erlaubt es Web-Apps nicht')}${sw('auto', 'refresh-cw', 'Verbunden bleiben', 'Meldet sich selbst neu bei Google an, wenn der Zugriff abläuft')}${sw('remind', 'bell', 'Erinnerung 10 min vorher', 'Nur solange die App läuft. Neue Termine aus der App erinnern auch über Google Kalender')}</section>
+  <section class="sec"><h2>Verhalten</h2>${sw('sound', 'volume-2', 'Töne', 'Countdown und Timer-Ende')}${sw('vibe', 'vibrate', 'Vibration', 'Nur auf Android, das iPhone erlaubt es Web-Apps nicht')}${sw('goals', 'flag', 'Ziele automatisch steigern', 'Rechnet aus deinen letzten Werten das Ziel für heute')}${sw('auto', 'refresh-cw', 'Verbunden bleiben', 'Meldet sich selbst neu bei Google an, wenn der Zugriff abläuft')}${sw('remind', 'bell', 'Erinnerung 10 min vorher', 'Nur solange die App läuft. Neue Termine aus der App erinnern auch über Google Kalender')}</section>
   <section class="sec"><h2>Termin → Workout</h2><p>Steht der Text im Titel, gilt die Zuordnung. Die oberste passende gewinnt.</p>
     ${S.rules.map((r, i) => `<div class="rule"><input id="rq${i}" data-c="ruleQ" data-i="${i}" value="${esc(r.q)}" aria-label="Text im Titel"><select id="rt${i}" data-c="ruleT" data-i="${i}" aria-label="Ziel">${toOpts(r.to)}</select>${btn('ruleUp', 'chevron-up', 'Nach oben', `data-i="${i}" ${i ? '' : 'disabled'}`)}${btn('ruleDel', 'trash-2', 'Löschen', `data-i="${i}"`)}</div>`).join('')}
     <button class="soft wide" data-a="ruleAdd">${icon('plus')}Zuordnung</button></section>

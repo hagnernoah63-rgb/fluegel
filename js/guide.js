@@ -108,8 +108,8 @@ function guideSheet(id, back) {
 }
 // Alle Übungen eines Workouts zum Nachschauen
 function exListSheet(wid) {
-  const ids = [...new Set(buildSteps(wid).map(stepGuide).filter(Boolean))];
-  return `${shHead(S.workouts[wid].name)}<p class="hint">Tippe auf eine Übung für Bilder und Erklärung.</p><div class="exl">${ids.map(id => `<button data-a="guide" data-x="${esc(id)}" data-back="${esc(wid)}">${GUIDE[id] ? svgFig(id, 1, 'aria-hidden="true"') : `<span class="fig">${icon('dumbbell')}</span>`}<b>${esc(S.ex[id]?.name || (id === 'lauf' ? 'Lockeres Laufen' : 'Intervalle'))}</b>${icon('chevron-right')}</button>`).join('')}</div>`;
+  const steps = buildSteps(wid), ids = [...new Set(steps.map(stepGuide).filter(Boolean))], goal = id => S.ex[id] && goalFor(id, steps.filter(s => s.ex === id).length);
+  return `${shHead(S.workouts[wid].name)}<p class="hint">Tippe auf eine Übung für Bilder und Erklärung.</p><div class="exl">${ids.map(id => `<button data-a="guide" data-x="${esc(id)}" data-back="${esc(wid)}">${GUIDE[id] ? svgFig(id, 1, 'aria-hidden="true"') : `<span class="fig">${icon('dumbbell')}</span>`}<b>${esc(S.ex[id]?.name || (id === 'lauf' ? 'Lockeres Laufen' : 'Intervalle'))}${goal(id) ? `<small>Ziel: ${goal(id).vals.join('/')}${S.ex[id].kind === 'hold' ? ' s' : ''}</small>` : ''}</b>${icon('chevron-right')}</button>`).join('')}</div>`;
 }
 (function anim(now) {
   const el = document.getElementById('fig');
