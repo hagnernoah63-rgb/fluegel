@@ -27,7 +27,6 @@ function put(o, path, v) {
 function clean(d) {
   if (!d || typeof d !== 'object' || !d.players) return null;
   const n = (v, lo, hi, def) => Number.isInteger(v) && v >= lo && v <= hi ? v : def;
-  const bo = v => [1, 3, 5, 7, 9].includes(v) ? v : 3;
   const players = Object.values(d.players).filter(p => p && /^p\d+$/.test(p.id)).slice(0, 32).map(p => ({ id: p.id, name: String(p.name).slice(0, 24) }));
   if (players.length < 2) return null;
   const L = Plan.limits(players.length), mode = ['gk', 'rr', 'ko'].includes(d.mode) ? d.mode : 'gk', groups = n(d.groups, 1, L.maxG, 1);
@@ -37,7 +36,7 @@ function clean(d) {
   for (const [g, l] of Object.entries(d.ties || {})) ties[g] = Object.values(l || {}).filter(Array.isArray);
   const live = {};
   for (const [k, l] of Object.entries(d.live || {})) if (l && (l.first === 0 || l.first === 1)) live[k] = { pa: l.pa, pb: l.pb, first: l.first, out: l.out === 's' ? 's' : 'd', d: (l.d ? Object.values(l.d) : Object.values(l.t || {}).map(x => 'V' + x)).filter(X01.valid).slice(0, 2500) };
-  return { name: String(d.name || 'Dart-Turnier').slice(0, 40), start: n(d.start, 101, 1001, 501), mode, groups, advance: n(d.advance, 1, L.maxAdv(groups), 1), boards: n(d.boards, 1, L.maxBoards, 1), boGroup: bo(d.boGroup), boKo: bo(d.boKo), boFinal: MODUS.boFinal, third: !!d.third, players, results, ties, live, out: d.out === 's' ? 's' : 'd', draw: d.draw || 0 };
+  return { name: String(d.name || 'Dart-Turnier').slice(0, 40), start: n(d.start, 101, 1001, 501), mode, groups, advance: n(d.advance, 1, L.maxAdv(groups), 1), boards: n(d.boards, 1, L.maxBoards, 1), boGroup: MODUS.boGroup, boKo: MODUS.boKo, boFinal: MODUS.boFinal, third: !!d.third, players, results, ties, live, out: d.out === 's' ? 's' : 'd', draw: d.draw || 0 };
 }
 
 let raw = null;
@@ -275,7 +274,7 @@ function render() {
 
 /* ---------- Turnier anlegen ---------- */
 // Fester Modus: zwei ausgeloste Gruppen, die besten zwei über Kreuz ins Halbfinale, zwei Boards
-const MODUS = { mode: 'gk', start: 501, groups: 2, advance: 2, boards: 2, boGroup: 1, boKo: 5, boFinal: 3, third: true };
+const MODUS = { mode: 'gk', start: 501, groups: 2, advance: 2, boards: 2, boGroup: 1, boKo: 1, boFinal: 3, third: true };
 const MIN = 6;
 const newDraft = () => ({ players: store.get('draft')?.players || [] });
 const range = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
@@ -301,7 +300,8 @@ function setup() {
       <li><b>Gruppenphase</b>${n < MIN ? 'Zwei ausgeloste Gruppen' : `Zwei ausgeloste Gruppen mit ${Math.ceil(n / 2)} und ${Math.floor(n / 2)} Spielern`}, jeder gegen jeden. ${MODUS.start}, ${legs(MODUS.boGroup)}, 3 Punkte pro Sieg.</li>
       <li><b>Bei Punktgleichheit</b>Platz 2 und 3 spielen gegeneinander um das Halbfinale, ${legs(MODUS.boKo)}. Sind auch die Ersten gleich, wird der beste Average Gruppenerster.</li>
       <li><b>Halbfinale</b>Der Erste jeder Gruppe gegen den Zweiten der anderen, ${legs(MODUS.boKo)}.</li>
-      <li><b>Finale und Platz 3</b>Auch hier gewinnt, ${legs(MODUS.boFinal)}.</li>
+      <li><b>Spiel um Platz 3</b>${legs(MODUS.boKo)}.</li>
+      <li><b>Finale</b>Es gewinnt, ${legs(MODUS.boFinal)}.</li>
     </ol>
     <p class="sum">${n < MIN ? `Es braucht mindestens ${MIN} Spieler.` : `<b>${Plan.build({ ...MODUS, players: draft.players.map((name, i) => ({ id: 'p' + i, name })) }).total} Spiele</b> an ${MODUS.boards} Boards.`}</p>
     <button type="button" class="btn go" data-do="start" ${n < MIN ? 'disabled' : ''}>Gruppen auslosen</button>
