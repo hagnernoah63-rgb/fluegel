@@ -59,35 +59,37 @@ function lastVals(id) {
 const CAP = { sprungk: 6, nordic: 10, nordic6: 8, copen: 40, einbein: 60, plank: 90, seit: 60 };
 const sum = a => a.reduce((x, y) => x + y, 0);
 const history4 = id => S.log.flatMap(l => l.items.filter(i => i.ex === id && i.lvl === S.ex[id].lvl && i.vals.length).map(i => ({ ...i, date: l.date }))).sort((a, b) => b.date - a.date);
-function goalFor(id, n) {
+function goalFor(id, n, calm) {
   const x = S.ex[id]; if (!x || x.kind === 'check' || !S.set.goals) return null;
   const [a, b] = history4(id), all = v => Array(n).fill(v);
   if (x.kind === 'hold') {
     if (!a) return { vals: all(x.s), why: 'Startwert' };
-    const low = i => i && i.vals.length >= n ? Math.min(...i.vals) : 0, cap = Math.max(CAP[id] || 90, x.s), m = low(a);
+    const low = i => i && (i.vals.length >= n || i.red) ? Math.min(...i.vals) : 0, cap = Math.max(CAP[id] || 90, x.s), m = low(a);
+    if (calm) return { vals: all(Math.min(cap, Math.max(x.s, m))), why: 'Heute sauber halten, nicht steigern' };
     if (m < x.s) return { vals: all(x.s), why: 'Erst alle Sätze voll halten' };
     if (m >= cap) return { vals: all(cap), why: 'Obergrenze erreicht, sauber halten' };
     return low(b) >= m ? { vals: all(Math.min(cap, Math.ceil((m + 1) / 5) * 5)), why: 'Zweimal geschafft, jetzt länger' } : { vals: all(Math.min(cap, Math.ceil(m / 5) * 5)), why: 'Noch einmal bestätigen' };
   }
   if (!a) return { vals: all(x.lo), why: 'Startwert' };
-  const v = a.vals.slice(0, n), full = v.length >= n; while (v.length < n) v.push(Math.min(...a.vals));
+  const v = a.vals.slice(0, n), full = v.length >= n || a.red; while (v.length < n) v.push(Math.min(...a.vals));
+  if (calm) return { vals: v, why: 'Heute zählt Qualität, keine Steigerung' };
   if (!full) return { vals: v, why: 'Diesmal alle Sätze schaffen' };
   if (Date.now() - a.date > 15 * DAY) return { vals: v, why: 'Nach der Pause erst wieder reinkommen' };
   if (b && b.vals.length >= n && sum(v) < sum(b.vals.slice(0, n)) * .9) return { vals: v, why: 'Letztes Mal war schwächer, erst stabil werden' };
   const more = x.lvl < x.levels.length - 1;
-  if (more && v.every(r => r >= x.hi)) return { vals: v, why: 'Bereit für die nächste Stufe', up: true };
+  if (more && a.vals.length >= Math.min(3, n) && v.every(r => r >= x.hi)) return { vals: v, why: 'Bereit für die nächste Stufe', up: true };
   const cap = more ? x.hi : Math.max(x.hi, CAP[id] || x.hi * 2);
   let add = Math.max(1, Math.round(sum(v) * .05)), given = 0;
   while (add-- > 0) { const low = Math.min(...v); if (low >= cap) break; v[v.indexOf(low)]++; given++; } // schwächster Satz zuerst
   return given ? { vals: v, why: `${given} Wdh. mehr als letztes Mal` } : { vals: v, why: 'Obergrenze erreicht, sauber ausführen' };
 }
-function setGoals(steps, only) {
+function setGoals(steps, only, calm) {
   const g = {};
-  for (const st of steps) if (st.t === 'set' && (!only || st.ex === only)) { g[st.ex] ??= goalFor(st.ex, steps.filter(s => s.ex === st.ex).length); g[st.ex + '#'] = (g[st.ex + '#'] || 0) + 1; const o = g[st.ex]; if (o) { st.goal = o.vals[g[st.ex + '#'] - 1]; st.why = o.why; st.up = !!o.up; } else delete st.goal; }
+  for (const st of steps) if (st.t === 'set' && (!only || st.ex === only)) { g[st.ex] ??= goalFor(st.ex, steps.filter(s => s.ex === st.ex).length, calm); g[st.ex + '#'] = (g[st.ex + '#'] || 0) + 1; const o = g[st.ex]; if (o) { st.goal = o.vals[g[st.ex + '#'] - 1]; st.why = o.why; st.up = !!o.up; } else delete st.goal; }
   return steps;
 }
-function startWorkout(wid, evId) {
-  const steps = setGoals(buildSteps(wid, S.events[evId]));
+function startWorkout(wid, evId, adapt) {
+  const c = adapt && coachPlan(wid, S.events[evId]), steps = c ? setGoals(c.steps, null, c.calm) : setGoals(buildSteps(wid, S.events[evId]));
   if (!steps.length) return toast('Dieses Workout hat noch keine Übungen.');
   S.active = { wid, name: S.workouts[wid].name, evId: evId || null, start: Date.now(), steps, i: 0, res: [], timer: null, val: null };
   prefill(); save('active'); keepAwake(true); go('run');
@@ -170,7 +172,7 @@ function timerFinishEarly() {
 const itemText = it => it.txt || (it.kind === 'check' ? `${it.name} ${it.vals.length}×` : `${it.name} ${it.vals.join('/')}${it.kind === 'hold' ? ' s' : ''}`);
 const logText = l => [...l.items.map(itemText), l.dur ? `Dauer ${Math.max(1, Math.round(l.dur / 60))} min` : ''].filter(Boolean).join(' · ');
 const totalReps = l => l.items.reduce((s, it) => s + (it.kind === 'reps' ? it.vals.reduce((a, b) => a + b, 0) * (it.side ? 2 : 1) : 0), 0);
-const canLevel = it => { const x = S.ex[it.ex]; return !!x && it.kind === 'reps' && it.lvl === x.lvl && x.lvl < x.levels.length - 1 && it.vals.length >= (it.n || 1) && it.vals.every(v => v >= x.hi); };
+const canLevel = it => { const x = S.ex[it.ex]; return !!x && it.kind === 'reps' && it.lvl === x.lvl && x.lvl < x.levels.length - 1 && it.vals.length >= (it.red ? 3 : it.n || 1) && it.vals.every(v => v >= x.hi); };
 const goalHit = it => !!it.goal?.length && it.vals.length >= it.goal.length && sum(it.vals) >= sum(it.goal);
 function findPRs(l) {
   const out = [];
@@ -188,7 +190,7 @@ function finishWorkout() {
     if (r.txt) items.push({ txt: r.txt, vals: [] });
     if (r.ex) {
       let it = items.find(x => x.ex === r.ex);
-      if (!it) { const x = S.ex[r.ex]; items.push(it = { ex: r.ex, name: x.name, kind: x.kind, side: x.side || '', lvl: x.lvl, hi: x.hi, n: A.steps.filter(s => s.ex === r.ex).length, vals: [], goal: A.steps.filter(s => s.ex === r.ex && s.goal != null).map(s => s.goal) }); }
+      if (!it) { const x = S.ex[r.ex]; items.push(it = { ex: r.ex, name: x.name, kind: x.kind, side: x.side || '', lvl: x.lvl, hi: x.hi, n: A.steps.filter(s => s.ex === r.ex).length, ...(A.steps.some(s => s.ex === r.ex && s.red) ? { red: true } : {}), vals: [], goal: A.steps.filter(s => s.ex === r.ex && s.goal != null).map(s => s.goal) }); }
       it.vals.push(r.v);
     }
   }

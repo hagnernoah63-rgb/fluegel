@@ -36,6 +36,7 @@ const startBtn = (e, cls = '') => {
   if (to === 'TEST') return `<button class="go ${cls}" data-a="test" data-id="${esc(e.id)}">${icon('timer')}Eintragen</button>`;
   return '';
 };
+const coachTag = e => { const to = ruleFor(e); if (!isWorkout(to) || isDone(e)) return ''; const c = coachPlan(to, e); return c.chg.length ? `<span class="ctag">${icon('goal')}${c.steps.length ? 'Angepasst' : 'Auslassen'}: ${esc(c.why[0])}</span>` : ''; };
 function row(e) {
   const now = Date.now(), done = isDone(e), over = e.allDay ? e.end <= ymd(now) : e.end < now, live = !e.allDay && e.start <= now && now < e.end;
   const st = done ? 'done' : over ? 'late' : live ? 'live' : '', open = openId === e.id, id = `data-id="${esc(e.id)}"`;
@@ -45,9 +46,9 @@ function row(e) {
   return `<li class="row ${st}" data-fl="${esc(e.id)}">
     <div class="line"><button class="chk" data-a="check" ${id} aria-pressed="${done}" aria-label="${title} ${done ? 'wieder öffnen' : 'abhaken'}">${icon('check')}</button>
     <button class="main" data-a="open" ${id} aria-expanded="${open}"><span class="when">${e.allDay ? 'Ganztägig' : `${hm(e.start)}–${hm(e.end)}`}${st === 'late' ? '<em>Verpasst</em>' : st === 'live' ? '<em>Jetzt</em>' : ''}</span>
-      <span class="ttl">${title}</span>${e.loc ? `<span class="loc">${icon('map-pin')}${esc(e.loc)}</span>` : ''}</button>
+      <span class="ttl">${title}</span>${e.loc ? `<span class="loc">${icon('map-pin')}${esc(e.loc)}</span>` : ''}${coachTag(e)}</button>
     ${startBtn(e, 'mini') || `<span class="ricon">${icon(evIcon(e))}</span>`}</div>
-    ${open ? `<div class="more"><p>${esc(desc) || 'Keine Beschreibung.'}</p><div class="btns">${done ? '' : move}<button class="soft danger" data-a="del" ${id}>${icon('trash-2')}Löschen</button></div></div>` : st === 'late' && evening ? `<div class="more slim">${move}</div>` : ''}</li>`;
+    ${open ? `<div class="more"><p>${esc(desc) || 'Keine Beschreibung.'}</p><div class="btns">${done ? (ruleFor(e) === 'TEST' ? `<button class="soft" data-a="test" ${id}>${icon('timer')}Weiteren Test eintragen</button>` : '') : move}<button class="soft danger" data-a="del" ${id}>${icon('trash-2')}Löschen</button></div></div>` : st === 'late' && evening ? `<div class="more slim">${move}</div>` : ''}</li>`;
 }
 function hero() {
   const now = Date.now(), today = ymd(now), evs = Object.values(S.events).filter(e => !e.allDay && !isDone(e));
@@ -94,7 +95,7 @@ function vToday() {
 }
 function vWeek() {
   const today = ymd(Date.now());
-  return `${topbar('Woche')}${syncBar()}${resumeBar()}<div class="week">${Array.from({ length: 7 }, (_, i) => {
+  return `${topbar('Woche')}${syncBar()}${resumeBar()}${coachCard()}<div class="week">${Array.from({ length: 7 }, (_, i) => {
     const d = addDays(today, i), evs = eventsOn(d), rest = !evs.some(e => ruleFor(e));
     return `<button class="wd ${i ? '' : 'is'}" data-a="goday" data-d="${d}"><span class="wdate"><b>${fromYmd(d).getDate()}</b>${fmtDay(d, { weekday: 'short' })}</span>
       <span class="wev">${evs.map(e => `<span class="${isDone(e) ? 'done' : !e.allDay && e.end < Date.now() ? 'late' : ruleFor(e) ? 'sport' : ''}">${icon(isDone(e) ? 'check' : evIcon(e))}<i>${e.allDay ? '' : hm(e.start)}</i><em>${esc(cleanTitle(e.title))}</em></span>`).join('')}
@@ -212,7 +213,7 @@ function vSettings() {
       <li>Autorisierte JavaScript-Quelle: <code>${esc(location.origin)}</code></li>
       <li>Autorisierte Weiterleitungs-URI: <code>${esc(redirectUri())}</code></li>
       <li>Client-ID kopieren, oben einfügen, anmelden. Bei „Google hat diese App nicht überprüft“ auf <b>Weiter</b>: Es ist deine eigene App.</li></ol></details></section>
-  <section class="sec"><h2>Verhalten</h2>${sw('sound', 'volume-2', 'Töne', 'Countdown und Timer-Ende')}${sw('vibe', 'vibrate', 'Vibration', 'Nur auf Android, das iPhone erlaubt es Web-Apps nicht')}${sw('goals', 'flag', 'Ziele automatisch steigern', 'Rechnet aus deinen letzten Werten das Ziel für heute')}${sw('auto', 'refresh-cw', 'Verbunden bleiben', 'Meldet sich selbst neu bei Google an, wenn der Zugriff abläuft')}${sw('remind', 'bell', 'Erinnerung 10 min vorher', 'Nur solange die App läuft. Neue Termine aus der App erinnern auch über Google Kalender')}</section>
+  <section class="sec"><h2>Verhalten</h2>${sw('sound', 'volume-2', 'Töne', 'Countdown und Timer-Ende')}${sw('vibe', 'vibrate', 'Vibration', 'Nur auf Android, das iPhone erlaubt es Web-Apps nicht')}${sw('coach', 'goal', 'Fußball-Coach', 'Passt Workouts an Spiele und Vereinstraining im Kalender an')}${sw('goals', 'flag', 'Ziele automatisch steigern', 'Rechnet aus deinen letzten Werten das Ziel für heute')}${sw('auto', 'refresh-cw', 'Verbunden bleiben', 'Meldet sich selbst neu bei Google an, wenn der Zugriff abläuft')}${sw('remind', 'bell', 'Erinnerung 10 min vorher', 'Nur solange die App läuft. Neue Termine aus der App erinnern auch über Google Kalender')}</section>
   <section class="sec"><h2>Termin → Workout</h2><p>Steht der Text im Titel, gilt die Zuordnung. Die oberste passende gewinnt.</p>
     ${S.rules.map((r, i) => `<div class="rule"><input id="rq${i}" data-c="ruleQ" data-i="${i}" value="${esc(r.q)}" aria-label="Text im Titel"><select id="rt${i}" data-c="ruleT" data-i="${i}" aria-label="Ziel">${toOpts(r.to)}</select>${btn('ruleUp', 'chevron-up', 'Nach oben', `data-i="${i}" ${i ? '' : 'disabled'}`)}${btn('ruleDel', 'trash-2', 'Löschen', `data-i="${i}"`)}</div>`).join('')}
     <button class="soft wide" data-a="ruleAdd">${icon('plus')}Zuordnung</button></section>

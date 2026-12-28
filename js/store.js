@@ -2,7 +2,7 @@
 const KEYS = ['set', 'ex', 'workouts', 'rules', 'events', 'queue', 'log', 'tests', 'days', 'active'];
 const copy = o => JSON.parse(JSON.stringify(o));
 const fresh = () => ({
-  set: { clientId: CONFIG.clientId, sound: true, vibe: true, remind: false, auto: true, goals: true, hint: '', token: null, synced: 0, connected: false, demo: false },
+  set: { clientId: CONFIG.clientId, sound: true, vibe: true, remind: false, auto: true, goals: true, coach: true, ver: 0, hint: '', token: null, synced: 0, connected: false, demo: false },
   ex: copy(EXERCISES), workouts: copy(WORKOUTS), rules: copy(RULES), events: {}, queue: [], log: copy(START_LOG), tests: [], days: {}, active: null,
 });
 let S = fresh(), DB = null;
@@ -21,6 +21,11 @@ async function loadAll() {
       tx.oncomplete = ok; tx.onerror = () => no(tx.error);
     });
     S.set = { ...fresh().set, ...S.set };
+    if (S.set.ver < 2) { // neues Workout H auch auf Geräten mit gespeicherten Einstellungen
+      S.workouts.H ||= copy(WORKOUTS.H);
+      if (!S.rules.some(r => r.to === 'H')) S.rules.unshift(copy(RULES[0]));
+      S.set.ver = 2; save('set', 'workouts', 'rules');
+    }
     if (!S.set.clientId) S.set.clientId = CONFIG.clientId;
     navigator.storage?.persist?.().catch(() => {});
   } catch (e) { console.warn('Speicher nicht verfügbar', e); DB = null; }
@@ -47,6 +52,7 @@ function importJSON(txt) {
   for (const k of ['ex', 'workouts', 'rules', 'log', 'tests', 'days']) if (d[k]) S[k] = d[k];
   for (const k of ['sound', 'vibe', 'remind']) if (k in (d.set || {})) S.set[k] = d.set[k];
   if (d.set?.clientId) S.set.clientId = d.set.clientId;
+  S.workouts.H ||= copy(WORKOUTS.H); if (!S.rules.some(r => r.to === 'H')) S.rules.unshift(copy(RULES[0]));
   save(...KEYS);
 }
 

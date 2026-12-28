@@ -189,6 +189,7 @@ function demoEvents() {
     mk(at(8, 9, 30), 30, 'Zahnarzt', 'Praxis am Markt'),
     mk(at(2, 11), 120, 'Lernen: SQL', 'Bibliothek'),
     mk(at(3, 10), 35, '⏱️ Test 1: 3 km auf Zeit', 'Laufstrecke', '15 Min. aufwärmen, dann 3 km so schnell wie möglich.'),
+    mk(at(5, 10), 60, 'Lernen: Statistik', 'Zuhause'),
     mk(at(4, 18), 40, '⚡ Sprintblöcke + Nordics', 'Sportplatz'), mk(at(5, 18), 45, '🚀⚽ Speed + Ball', 'Sportplatz'), mk(at(6, 14), 120, 'Testspiel', 'Sportplatz'),
   ]);
 }

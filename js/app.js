@@ -52,8 +52,15 @@ const acts = {
   del(d) { openId = null; const undo = removeEvent(d.id); render(); vibe(25); toast('Termin gelöscht', () => { undo(); render(); }); },
   add: () => { if (view !== 'today') day = ymd(Date.now()); sheet(addSheet); document.getElementById('add-t').focus(); },
   close: () => { closeSheet(); render(); },
-  start(d) { if (S.active) { sheet(() => `${shHead('Es läuft noch ein Workout')}<div class="col"><button class="cta" data-a="resume">Weiter: ${esc(S.active.name)}</button><button class="soft wide danger" data-a="restart" data-w="${esc(d.w)}" data-id="${esc(d.id || '')}">Verwerfen und neu starten</button></div>`); return; } startWorkout(d.w, d.id); },
-  restart: d => { closeSheet(); S.active = null; startWorkout(d.w, d.id); },
+  start(d) { if (S.active) { sheet(() => `${shHead('Es läuft noch ein Workout')}<div class="col"><button class="cta" data-a="resume">Weiter: ${esc(S.active.name)}</button><button class="soft wide danger" data-a="restart" data-w="${esc(d.w)}" data-id="${esc(d.id || '')}">Verwerfen und neu starten</button></div>`); return; } acts.begin(d); },
+  begin: d => coachPlan(d.w, S.events[d.id]).chg.length ? sheet(() => coachSheet(d.w, d.id)) : (closeSheet(), startWorkout(d.w, d.id)),
+  startGo: d => { closeSheet(); startWorkout(d.w, d.id, !!d.m); },
+  coachAdd(d) {
+    const s = fromYmd(d.d); s.setHours(17, 30); const id = newId();
+    change({ op: 'create', id, remind: S.set.remind, ev: { id, title: d.t, loc: '', desc: '', allDay: false, start: s.getTime(), end: addMin(s.getTime(), 45) } });
+    render(); toast(`Eingetragen: ${fmtDay(d.d, { weekday: 'long' })}, 17:30`, () => { removeEvent(id); render(); });
+  },
+  restart: d => { S.active = null; keepAwake(false); save('active'); acts.begin(d); },
   resume: () => { closeSheet(); keepAwake(true); go('run'); },
   // Workout
   val(d) { const A = S.active; A.val = Math.max(0, A.val + +d.n); const o = document.getElementById('val'); o.textContent = A.val; o.closest('.cnt').classList.toggle('hit', A.val >= (A.steps[A.i].goal ?? Infinity)); if (!calm.matches) o.animate([{ transform: `translateY(${d.n > 0 ? 14 : -14}px)`, opacity: .4 }, { transform: 'none', opacity: 1 }], 140); vibe(10); save('active'); },
