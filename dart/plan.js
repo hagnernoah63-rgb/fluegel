@@ -32,7 +32,7 @@ const Plan = (() => {
     return s;
   }
 
-  function table(ids, matches) {
+  function table(ids, matches, order = []) {
     const rows = new Map(ids.map(id => [id, { id, sp: 0, s: 0, n: 0, lp: 0, lm: 0 }]));
     for (const m of matches) if (m.res) {
       const a = rows.get(m.a), b = rows.get(m.b);
@@ -40,18 +40,23 @@ const Plan = (() => {
       if (m.res.a > m.res.b) { a.s++; b.n++; } else { b.s++; a.n++; }
     }
     const cmp = (x, y) => y.s - x.s || (y.lp - y.lm) - (x.lp - x.lm) || y.lp - x.lp;
-    const list = [...rows.values()].sort(cmp), out = [];
-    // Gleichstand von genau zweien entscheidet der direkte Vergleich, sonst die Auslosung
+    const list = [...rows.values()].sort(cmp), out = [], ties = [];
+    // Gleichstand: Siege in den Spielen untereinander, dann das Stechen. Was offen bleibt, steht in ties.
+    const solve = tie => {
+      if (tie.length < 2) return tie;
+      const set = new Set(tie.map(r => r.id)), w = new Map(tie.map(r => [r.id, matches.filter(m => m.win === r.id && set.has(m.lose)).length]));
+      const steps = [...new Set(w.values())].sort((a, b) => b - a);
+      if (steps.length > 1) return steps.flatMap(s => solve(tie.filter(r => w.get(r.id) === s)));
+      const o = order.find(o => o.length === tie.length && new Set(o).size === o.length && o.every(id => set.has(id)));
+      ties.push({ ids: tie.map(r => r.id), at: 0, solved: !!o });
+      return o ? o.map(id => rows.get(id)) : tie;
+    };
     for (let i = 0; i < list.length;) {
       let j = i + 1; while (j < list.length && !cmp(list[i], list[j])) j++;
-      const tie = list.slice(i, j);
-      if (tie.length === 2) {
-        const m = matches.find(m => m.res && [m.a, m.b].includes(tie[0].id) && [m.a, m.b].includes(tie[1].id));
-        if (m && m.win === tie[1].id) tie.reverse();
-      }
-      out.push(...tie); i = j;
+      out.push(...solve(list.slice(i, j))); i = j;
     }
-    return out;
+    ties.forEach(t => { t.at = Math.min(...t.ids.map(id => out.findIndex(r => r.id === id))); });
+    return { rows: out, ties };
   }
 
   const koName = n => ({ 2: 'Finale', 4: 'Halbfinale', 8: 'Viertelfinale', 16: 'Achtelfinale' })[n] || `Runde der letzten ${n}`;
@@ -97,7 +102,15 @@ const Plan = (() => {
         pick.forEach((m, i) => { m.board = i + 1; last[m.a] = last[m.b] = slot; all.push(m); });
         slot++;
       }
-      groups.forEach(g => { g.rows = table(g.ids, g.matches); g.done = g.matches.every(m => m.res); g.started = g.matches.some(m => m.res); });
+      groups.forEach((g, i) => {
+        const x = table(g.ids, g.matches, (t.ties && t.ties[i]) || []);
+        g.rows = x.rows;
+        const all = g.matches.every(m => m.res);
+        // Ein Stechen ist nur nötig, wenn es um einen Platz im K.-o. (oder um den Turniersieg) geht
+        g.ties = all ? x.ties.filter(y => y.at < (t.mode === 'rr' ? 1 : t.advance)) : [];
+        g.open = g.ties.find(y => !y.solved) || null;
+        g.done = all && !g.open;
+      });
     }
 
     const rounds = []; let third = null;

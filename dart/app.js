@@ -32,7 +32,9 @@ function clean(d) {
   const L = Plan.limits(players.length), mode = ['gk', 'rr', 'ko'].includes(d.mode) ? d.mode : 'gk', groups = n(d.groups, 1, L.maxG, 1);
   const results = {};
   for (const [k, r] of Object.entries(d.results || {})) if (r && Number.isInteger(r.a) && Number.isInteger(r.b) && r.a !== r.b) results[k] = r;
-  return { name: String(d.name || 'Dart-Turnier').slice(0, 40), start: n(d.start, 101, 1001, 501), mode, groups, advance: n(d.advance, 1, L.maxAdv(groups), 1), boards: n(d.boards, 1, L.maxBoards, 1), boGroup: bo(d.boGroup), boKo: bo(d.boKo), boFinal: bo(d.boFinal), third: !!d.third, players, results, draw: d.draw || 0 };
+  const ties = {};
+  for (const [g, l] of Object.entries(d.ties || {})) ties[g] = Object.values(l || {}).filter(Array.isArray);
+  return { name: String(d.name || 'Dart-Turnier').slice(0, 40), start: n(d.start, 101, 1001, 501), mode, groups, advance: n(d.advance, 1, L.maxAdv(groups), 1), boards: n(d.boards, 1, L.maxBoards, 1), boGroup: bo(d.boGroup), boKo: bo(d.boKo), boFinal: bo(d.boFinal), third: !!d.third, players, results, ties, draw: d.draw || 0 };
 }
 
 let raw = null;
@@ -150,7 +152,9 @@ function matchRow(m) {
 function vPlan() {
   let h = '';
   if (P.over && P.champ) h += `<div class="now"><section class="w champ"><h2>Turniersieg</h2><b>${nm(P.champ)}</b><p>Platz 2: ${nm(P.second)}${P.bronze ? `, Platz 3: ${nm(P.bronze)}` : ''}</p></section></div>`;
-  else if (P.now.length) h += `<div class="now"><section class="w"><h2>Jetzt am Board</h2><div class="boards">${P.now.map(m => {
+  const open = P.groups.map((g, i) => [g, i]).filter(([g]) => g.open);
+  if (open.length) h += `<div class="now"><section class="w"><h2>Stechen nötig</h2><div class="boards">${open.map(([g, i]) => { const tag = edit ? 'button' : 'div'; return `<${tag} class="board" ${edit ? `data-tie="${i}"` : ''}><span class="t"><span>${g.name}</span><span>Gleichstand</span></span><span class="p">${g.open.ids.map(nm).join(', ')}</span><span class="vs">Jeder wirft einen Dart aufs Bull, der nächste Dart gewinnt.${edit ? ' Tippen zum Eintragen' : ''}</span></${tag}>`; }).join('')}</div></section></div>`;
+  if (P.now.length) h += `<div class="now"><section class="w"><h2>Jetzt am Board</h2><div class="boards">${P.now.map(m => {
     const tag = edit ? 'button' : 'div';
     return `<${tag} class="board" ${edit ? `data-m="${m.id}"` : ''}><span class="t"><span>Board ${m.board}</span><span>${esc(m.label)}</span></span><span class="p">${nm(m.a)}</span><span class="vs">gegen</span><span class="p">${nm(m.b)}</span><span class="vs">${T.start}, wer zuerst ${Plan.need(m.bo)} ${Plan.need(m.bo) === 1 ? 'Leg' : 'Legs'} hat${edit ? '. Tippen zum Eintragen' : ''}</span></${tag}>`;
   }).join('')}</div></section></div>`;
@@ -162,8 +166,8 @@ function vPlan() {
 }
 
 function vTable() {
-  return `<div class="w"><section><h2>${T.mode === 'rr' ? 'Tabelle' : 'Gruppen'}</h2><div class="tabs">${P.groups.map(g => `<div>${P.groups.length > 1 ? `<h3>${g.name}</h3>` : ''}<table><thead><tr><th>Platz</th><th>Name</th><th>Spiele</th><th>Legs</th><th>Diff.</th><th>Siege</th></tr></thead><tbody>${g.rows.map((r, i) => `<tr class="${T.mode === 'gk' && i < T.advance ? 'up' : ''}"><td>${i + 1}</td><td>${nm(r.id)}</td><td>${r.sp}</td><td>${r.lp}:${r.lm}</td><td>${r.lp - r.lm > 0 ? '+' : ''}${r.lp - r.lm}</td><td>${r.s}</td></tr>`).join('')}</tbody></table></div>`).join('')}</div>
-  <p class="mut" style="margin-top:20px">${T.mode === 'gk' ? 'Grün markierte Plätze kommen weiter. ' : ''}Reihenfolge: Siege, Leg-Differenz, gewonnene Legs, direkter Vergleich, Los.</p></section></div>`;
+  return `<div class="w"><section><h2>${T.mode === 'rr' ? 'Tabelle' : 'Gruppen'}</h2><div class="tabs">${P.groups.map(g => `<div>${P.groups.length > 1 ? `<h3>${g.name}</h3>` : ''}<table><thead><tr><th>Platz</th><th>Name</th><th>Spiele</th><th>Legs</th><th>Diff.</th><th>Punkte</th></tr></thead><tbody>${g.rows.map((r, i) => `<tr class="${T.mode === 'gk' && i < T.advance ? 'up' : ''}"><td>${i + 1}</td><td>${nm(r.id)}</td><td>${r.sp}</td><td>${r.lp}:${r.lm}</td><td>${r.lp - r.lm > 0 ? '+' : ''}${r.lp - r.lm}</td><td>${r.s * 3}</td></tr>`).join('')}</tbody></table>${edit && g.ties.length ? `<button class="btn" style="margin-top:12px" data-tie="${P.groups.indexOf(g)}">${g.open ? 'Stechen eintragen' : 'Stechen ändern'}</button>` : ''}</div>`).join('')}</div>
+  <p class="mut" style="margin-top:20px">${T.mode === 'gk' ? 'Grün markierte Plätze kommen weiter. ' : ''}3 Punkte pro Sieg. Reihenfolge: Punkte, Leg-Differenz, gewonnene Legs, direkter Vergleich, Stechen.</p></section></div>`;
 }
 
 function vTree() {
@@ -195,7 +199,7 @@ function render() {
 
 /* ---------- Turnier anlegen ---------- */
 function newDraft() {
-  return store.get('draft') || { name: '', players: [], mode: 'gk', start: 501, groups: 2, advance: 2, boards: 1, boGroup: 3, boKo: 5, boFinal: 5, third: true };
+  return store.get('draft') || { name: '', players: [], mode: 'gk', start: 501, groups: 2, advance: 2, boards: 1, boGroup: 1, boKo: 5, boFinal: 5, third: true };
 }
 // Wünsche bleiben im Entwurf stehen; gespielt wird mit dem, was zur Spielerzahl passt
 function fit(d) {
@@ -232,7 +236,7 @@ function setup() {
     <div class="f">Modus${seg(d, 'mode', [['gk', 'Gruppen + K.-o.'], ['rr', 'Jeder gegen jeden'], ['ko', 'Nur K.-o.']])}</div>
     ${d.mode === 'gk' ? `<div class="f">Gruppen${seg(d, 'groups', range(1, L.maxG))}</div>${n > 1 ? `<div class="f">Weiter pro Gruppe${seg(d, 'advance', range(d.groups === 1 ? 2 : 1, L.maxAdv(d.groups)))}</div>` : ''}` : ''}
     <div class="f">Boards${seg(d, 'boards', range(1, L.maxBoards))}</div>
-    <div class="f">Punkte${seg(d, 'start', [301, 501])}</div>
+    <div class="f">Startpunkte${seg(d, 'start', [301, 501])}</div>
     ${d.mode !== 'ko' ? `<div class="f">Legs zum Sieg${d.mode === 'gk' ? ' in der Gruppe' : ''}${seg(d, 'boGroup', bo)}</div>` : ''}
     ${d.mode !== 'rr' ? `<div class="f">Legs zum Sieg in der K.-o.-Runde${seg(d, 'boKo', bo)}</div><div class="f">Legs zum Sieg im Finale${seg(d, 'boFinal', bo)}</div><div class="f">Spiel um Platz 3${seg(d, 'third', [[true, 'Ja'], [false, 'Nein']])}</div>` : ''}
     <p class="sum">${sum}</p>
@@ -268,6 +272,24 @@ function dMatch(id) {
   const f = Plan.need(m.bo), b = (a, c) => `<button data-res="${a}:${c}" aria-pressed="${!!m.res && m.res.a === a && m.res.b === c}">${a} : ${c}</button>`;
   dlg(`<h2>Wer hat gewonnen?</h2><p class="mut">${esc(m.label)}, Board ${m.board}</p><div class="duo" data-id="${m.id}" data-pa="${m.a}" data-pb="${m.b}"><div><b>${nm(m.a)}</b>${range(0, f - 1).map(l => b(f, l)).join('')}</div><div><b>${nm(m.b)}</b>${range(0, f - 1).map(l => b(l, f)).join('')}</div></div><div class="row">${m.res ? '<button class="btn del" data-do="clear">Ergebnis löschen</button>' : '<span></span>'}<button class="btn" data-do="close">Abbrechen</button></div>`);
 }
+let tie = null;
+function dTie(g) {
+  const x = P.groups[g]?.open || P.groups[g]?.ties[0]; if (!x) return;
+  tie = { g, ids: [...x.ids].sort(), order: [] }; tieView();
+}
+function tieView() {
+  const { ids, order } = tie;
+  dlg(`<h2>Stechen: Wer war ${order.length ? 'der Nächstbeste' : 'am besten'}?</h2><p class="mut">Tippe die Namen vom besten zum schlechtesten Wurf an.</p>${order.length ? `<p style="margin-top:12px">${order.map((id, i) => `${i + 1}. ${nm(id)}`).join(', ')}</p>` : ''}<div class="link">${ids.filter(id => !order.includes(id)).map(id => `<button class="btn" data-rank="${id}">${nm(id)}</button>`).join('')}</div><div class="row"><span></span><button class="btn" data-do="close">Abbrechen</button></div>`);
+}
+function rank(id) {
+  const { g, ids, order } = tie; order.push(id);
+  const rest = ids.filter(x => !order.includes(x));
+  if (rest.length > 1) return tieView();
+  order.push(...rest); $('#dlg').close();
+  const now = P.groups[g]?.ties.some(t => [...t.ids].sort().join() === ids.join());
+  if (!now) return toast('Die Tabelle hat sich gerade geändert. Bitte neu eintragen.');
+  save('/ties/' + g, [...(T.ties[g] || []).filter(o => [...o].sort().join() !== ids.join()), order]);
+}
 function dShare() {
   const base = location.href.split('#')[0] + '#' + code;
   const l = (t, s, u) => `<div class="link"><h3>${t}</h3><p class="mut">${s}</p><input type="text" readonly value="${esc(u)}" aria-label="${t}"><button class="btn main" data-send="${esc(u)}">Teilen</button></div>`;
@@ -295,7 +317,7 @@ const acts = {
   },
   doredraw() {
     const names = Plan.shuffle(T.players.map(p => p.name));
-    const { results, ...rest } = T;
+    const { results, ties, ...rest } = T;
     save('', { ...rest, players: names.map((name, i) => ({ id: 'p' + i, name })), draw: Date.now() });
     $('#dlg').close(); scrollTo(0, 0);
   }
@@ -307,6 +329,8 @@ document.addEventListener('click', e => {
   if (d.do) acts[d.do]();
   else if (d.tab) { tab = d.tab; render(); if (scrollY > $('#head').offsetHeight) scrollTo(0, $('#head').offsetHeight); }
   else if (d.m) dMatch(d.m);
+  else if (d.tie) dTie(+d.tie);
+  else if (d.rank) rank(d.rank);
   else if (d.res) {
     const [a, c] = d.res.split(':').map(Number), x = $('.duo').dataset, m = P.all.find(m => m.id === x.id);
     $('#dlg').close();
