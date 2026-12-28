@@ -32,37 +32,57 @@ const Plan = (() => {
     return s;
   }
 
-  function table(ids, matches, order = []) {
-    const rows = new Map(ids.map(id => [id, { id, sp: 0, s: 0, n: 0, lp: 0, lm: 0 }]));
+  // cut: So viele kommen weiter. Geht ein Punktgleichstand über diese Grenze, wird der letzte Platz ausgespielt:
+  // Bei zwei Gleichen spielen beide gegeneinander, bei mehr sortiert zuerst der Average aus der Gruppe.
+  function table(ids, matches, order = [], cut = 0) {
+    const rows = new Map(ids.map(id => [id, { id, sp: 0, s: 0, n: 0, lp: 0, lm: 0, pts: 0, darts: 0 }]));
     for (const m of matches) if (m.res) {
       const a = rows.get(m.a), b = rows.get(m.b);
       a.sp++; b.sp++; a.lp += m.res.a; a.lm += m.res.b; b.lp += m.res.b; b.lm += m.res.a;
+      for (const [r, x] of [[a, m.res.sa], [b, m.res.sb]]) if (x && x.d > 0 && x.p >= 0) { r.pts += x.p; r.darts += x.d; }
       if (m.res.a > m.res.b) { a.s++; b.n++; } else { b.s++; a.n++; }
     }
     const cmp = (x, y) => y.s - x.s || (y.lp - y.lm) - (x.lp - x.lm) || y.lp - x.lp;
+    rows.forEach(r => { r.avg = r.darts ? r.pts / r.darts * 3 : null; });
     const list = [...rows.values()].sort(cmp), out = [], ties = [];
+    let duel = null;
+    const settled = tie => {
+      const o = order.find(o => o.length === tie.length && new Set(o).size === o.length && o.every(id => tie.some(r => r.id === id)));
+      ties.push({ ids: tie.map(r => r.id), at: 0, solved: !!o });
+      return o ? o.map(id => rows.get(id)) : null;
+    };
     // Gleichstand: Siege in den Spielen untereinander, dann das Stechen. Was offen bleibt, steht in ties.
     const solve = tie => {
       if (tie.length < 2) return tie;
       const set = new Set(tie.map(r => r.id)), w = new Map(tie.map(r => [r.id, matches.filter(m => m.win === r.id && set.has(m.lose)).length]));
       const steps = [...new Set(w.values())].sort((a, b) => b - a);
       if (steps.length > 1) return steps.flatMap(s => solve(tie.filter(r => w.get(r.id) === s)));
-      const o = order.find(o => o.length === tie.length && new Set(o).size === o.length && o.every(id => set.has(id)));
-      ties.push({ ids: tie.map(r => r.id), at: 0, solved: !!o });
-      return o ? o.map(id => rows.get(id)) : tie;
+      return settled(tie) || tie;
     };
     for (let i = 0; i < list.length;) {
+      let e = i + 1; while (e < list.length && list[e].s === list[i].s) e++;
+      if (cut && i < cut && e > cut) {
+        let tie = list.slice(i, e), ok = true;
+        if (tie.length > 2) {
+          const byAvg = [...tie].sort((x, y) => y.avg - x.avg), last = cut - i;
+          // Ohne Average oder bei gleichem Average an einer wichtigen Stelle hilft nur ein Stechen
+          ok = tie.every(r => r.avg !== null) && !byAvg.some((r, k) => k && k - 1 <= last && r.avg === byAvg[k - 1].avg);
+          if (ok) tie = byAvg; else { const o = settled(tie); if (o) { tie = o; ok = true; } }
+        }
+        if (ok) duel = [tie[cut - 1 - i].id, tie[cut - i].id];
+        out.push(...tie); i = e; continue;
+      }
       let j = i + 1; while (j < list.length && !cmp(list[i], list[j])) j++;
       out.push(...solve(list.slice(i, j))); i = j;
     }
     ties.forEach(t => { t.at = Math.min(...t.ids.map(id => out.findIndex(r => r.id === id))); });
-    return { rows: out, ties };
+    return { rows: out, ties, duel };
   }
 
   const koName = n => ({ 2: 'Finale', 4: 'Halbfinale', 8: 'Viertelfinale', 16: 'Achtelfinale' })[n] || `Runde der letzten ${n}`;
 
   function build(t) {
-    const ids = t.players.map(p => p.id), res = t.results || {}, all = [];
+    const ids = t.players.map(p => p.id), res = t.results || {}, all = [], duels = [];
     // Ein Ergebnis zählt nur, solange noch dieselben zwei Spieler in dem Spiel stehen
     const settle = m => {
       const r = res[m.id];
@@ -103,13 +123,20 @@ const Plan = (() => {
         slot++;
       }
       groups.forEach((g, i) => {
-        const x = table(g.ids, g.matches, (t.ties && t.ties[i]) || []);
+        const x = table(g.ids, g.matches, (t.ties && t.ties[i]) || [], t.mode === 'gk' && g.matches.every(m => m.res) ? t.advance : 0);
         g.rows = x.rows;
-        const all = g.matches.every(m => m.res);
+        const played = g.matches.every(m => m.res);
         // Ein Stechen ist nur nötig, wenn es um einen Platz im K.-o. (oder um den Turniersieg) geht
-        g.ties = all ? x.ties.filter(y => y.at < (t.mode === 'rr' ? 1 : t.advance)) : [];
+        g.ties = played ? x.ties.filter(y => y.at < (t.mode === 'rr' ? 1 : t.advance)) : [];
         g.open = g.ties.find(y => !y.solved) || null;
-        g.done = all && !g.open;
+        g.done = played && !g.open;
+        g.duel = null;
+        if (g.done && x.duel) {
+          const [a, b] = [...x.duel].sort(), m = settle({ id: `e${i}`, phase: 'e', g: i, a, b, bo: t.boKo, label: `Entscheidung ${L(i)}`, board: duels.length % t.boards + 1 });
+          g.duel = m; duels.push(m); all.push(m);
+          g.done = !!m.res;
+          if (m.res) { const w = g.rows.find(r => r.id === m.win), l = g.rows.find(r => r.id === m.lose); g.rows[t.advance - 1] = w; g.rows[t.advance] = l; }
+        }
       });
     }
 
@@ -157,7 +184,7 @@ const Plan = (() => {
     // K.-o. startet erst, wenn alle Gruppen fertig sind.
     const gDone = groups.every(g => g.done), used = new Set(), now = [];
     for (let b = 1; b <= t.boards; b++) {
-      const m = all.find(m => m.board === b && !m.res && m.a && m.b && (m.phase === 'g' || gDone) && !used.has(m.a) && !used.has(m.b));
+      const m = all.find(m => m.board === b && !m.res && m.a && m.b && (m.phase !== 'k' || gDone) && !used.has(m.a) && !used.has(m.b));
       if (m) { now.push(m); used.add(m.a).add(m.b); }
     }
     const final = rounds.length ? rounds.at(-1).matches[0] : null;
@@ -165,7 +192,7 @@ const Plan = (() => {
     if (final) { if (final.win) { champ = final.win; second = final.lose; bronze = third && third.win; } }
     else if (gDone && groups[0].rows.length) [champ, second, bronze] = groups[0].rows.map(r => r.id);
     const done = all.filter(m => m.res).length;
-    return { groups, rounds, third, all, now, champ, second, bronze, done, total: all.length, over: done === all.length };
+    return { groups, duels, rounds, third, all, now, champ, second, bronze, done, total: all.length, over: done === all.length };
   }
 
   // Grenzen der Einstellungen für n Spieler

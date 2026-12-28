@@ -206,7 +206,7 @@ function vPlan() {
   let h = '';
   if (P.over && P.champ) h += `<div class="now"><section class="w champ"><h2>Turniersieg</h2><b>${nm(P.champ)}</b><p>Platz 2: ${nm(P.second)}${P.bronze ? `, Platz 3: ${nm(P.bronze)}` : ''}</p></section></div>`;
   const open = P.groups.map((g, i) => [g, i]).filter(([g]) => g.open);
-  if (open.length) h += `<div class="now"><section class="w"><h2>Stechen nötig</h2><div class="boards">${open.map(([g, i]) => { const tag = edit ? 'button' : 'div'; return `<${tag} class="board" ${edit ? `data-tie="${i}"` : ''}><span class="t"><span>${g.name}</span><span>Gleichstand</span></span><span class="p">${g.open.ids.map(nm).join(', ')}</span><span class="vs">Jeder wirft einen Dart aufs Bull, der nächste Dart gewinnt.${edit ? ' Tippen zum Eintragen' : ''}</span></${tag}>`; }).join('')}</div></section></div>`;
+  if (open.length) h += `<div class="now"><section class="w"><h2>Stechen nötig</h2><div class="boards">${open.map(([g, i]) => { const tag = edit ? 'button' : 'div'; return `<${tag} class="board" ${edit ? `data-tie="${i}"` : ''}><span class="t"><span>${g.name}</span><span>Gleichstand</span></span><span class="p">${g.open.ids.map(nm).join(', ')}</span><span class="vs">${T.mode === 'gk' ? 'Average fehlt oder ist gleich. ' : ''}Jeder wirft einen Dart aufs Bull, der nächste Dart gewinnt.${edit ? ' Tippen zum Eintragen' : ''}</span></${tag}>`; }).join('')}</div></section></div>`;
   if (P.now.length) h += `<div class="now"><section class="w"><h2>Jetzt am Board</h2><div class="boards">${P.now.map(m => {
     const tag = edit ? 'button' : 'div';
     const x = liveOf(m), pl = (id, i) => `<span class="p">${nm(id)}${x ? `<b>${x.st.rest[i]}</b>` : ''}</span>`;
@@ -233,8 +233,8 @@ const vStats = () => {
 };
 
 function vTable() {
-  return `<div class="w"><section><h2>${T.mode === 'rr' ? 'Tabelle' : 'Gruppen'}</h2><div class="tabs">${P.groups.map(g => `<div>${P.groups.length > 1 ? `<h3>${g.name}</h3>` : ''}<table><thead><tr><th>Platz</th><th>Name</th><th>Spiele</th><th>Legs</th><th>Diff.</th><th>Punkte</th></tr></thead><tbody>${g.rows.map((r, i) => `<tr class="${T.mode === 'gk' && i < T.advance ? 'up' : ''}"><td>${i + 1}</td><td>${nm(r.id)}</td><td>${r.sp}</td><td>${r.lp}:${r.lm}</td><td>${r.lp - r.lm > 0 ? '+' : ''}${r.lp - r.lm}</td><td>${r.s * 3}</td></tr>`).join('')}</tbody></table>${edit && g.ties.length ? `<button class="btn" style="margin-top:12px" data-tie="${P.groups.indexOf(g)}">${g.open ? 'Stechen eintragen' : 'Stechen ändern'}</button>` : ''}</div>`).join('')}</div>
-  <p class="mut" style="margin-top:20px">${T.mode === 'gk' ? 'Grün markierte Plätze kommen weiter. ' : ''}3 Punkte pro Sieg. Reihenfolge: Punkte, Leg-Differenz, gewonnene Legs, direkter Vergleich, Stechen.</p></section>${vStats()}</div>`;
+  return `<div class="w"><section><h2>${T.mode === 'rr' ? 'Tabelle' : 'Gruppen'}</h2><div class="tabs">${P.groups.map(g => `<div>${P.groups.length > 1 ? `<h3>${g.name}</h3>` : ''}<table><thead><tr><th>Platz</th><th>Name</th><th>Spiele</th><th>Legs</th><th>Ø</th><th>Punkte</th></tr></thead><tbody>${g.rows.map((r, i) => `<tr class="${T.mode === 'gk' && i < T.advance ? 'up' : ''}"><td>${i + 1}</td><td>${nm(r.id)}</td><td>${r.sp}</td><td>${r.lp}:${r.lm}</td><td>${r.avg === null ? '–' : num(r.avg, 1)}</td><td>${r.s * 3}</td></tr>`).join('')}</tbody></table>${edit && g.ties.length ? `<button class="btn" style="margin-top:12px" data-tie="${P.groups.indexOf(g)}">${g.open ? 'Stechen eintragen' : 'Stechen ändern'}</button>` : ''}</div>`).join('')}</div>
+  <p class="mut" style="margin-top:20px">${T.mode === 'gk' ? 'Grün markierte Plätze kommen weiter. ' : ''}3 Punkte pro Sieg. ${T.mode === 'gk' ? `Sind Platz ${T.advance} und ${T.advance + 1} punktgleich, gibt es ein Entscheidungsspiel. Sind es mehr als zwei Spieler, zählt vorher der Average (Ø) aus der Gruppe. Sonst entscheidet der direkte Vergleich.` : 'Bei Gleichstand entscheidet der direkte Vergleich, dann ein Stechen.'}</p></section>${vStats()}</div>`;
 }
 
 function vTree() {
@@ -243,7 +243,7 @@ function vTree() {
     const can = edit && m.a && m.b && !m.bye, tag = can ? 'button' : 'div';
     return `<${tag} class="k" ${can ? `data-m="${m.id}"` : ''}>${l(m.a, m.ta, m.res?.a)}${l(m.b, m.tb, m.res?.b)}</${tag}>`;
   };
-  return `<div class="w"><section><h2>K.-o.-Runde</h2><div class="tree">${P.rounds.map(r => `<div class="col"><h3>${r.name}</h3><div>${r.matches.map(card).join('')}</div></div>`).join('')}</div>${P.third ? `<h3 style="margin:18px 0 10px">Spiel um Platz 3</h3><div style="max-width:320px">${card(P.third)}</div>` : ''}</section></div>`;
+  return `<div class="w"><section>${P.duels.length ? `<h2>Entscheidungsspiele</h2><p class="mut">Der Sieger kommt ins Halbfinale.</p><div class="boards" style="margin:12px 0 28px">${P.duels.map(m => `<div><h3 style="margin-bottom:8px">${T.advance}. Platz ${P.groups[m.g].name}</h3>${card(m)}</div>`).join('')}</div>` : ''}<h2>K.-o.-Runde</h2><div class="tree">${P.rounds.map(r => `<div class="col"><h3>${r.name}</h3><div>${r.matches.map(card).join('')}</div></div>`).join('')}</div>${P.third ? `<h3 style="margin:18px 0 10px">Spiel um Platz 3</h3><div style="max-width:320px">${card(P.third)}</div>` : ''}</section></div>`;
 }
 
 function render() {
@@ -291,6 +291,7 @@ function setup() {
     <h2>So wird gespielt</h2>
     <ol class="how">
       <li><b>Gruppenphase</b>${n < MIN ? 'Zwei ausgeloste Gruppen' : `Zwei ausgeloste Gruppen mit ${Math.ceil(n / 2)} und ${Math.floor(n / 2)} Spielern`}, jeder gegen jeden. ${MODUS.start}, ${legs(MODUS.boGroup)}, 3 Punkte pro Sieg.</li>
+      <li><b>Bei Punktgleichheit</b>Platz 2 und 3 spielen gegeneinander um das Halbfinale, ${legs(MODUS.boKo)}. Sind auch die Ersten gleich, wird der beste Average Gruppenerster.</li>
       <li><b>Halbfinale</b>Der Erste jeder Gruppe gegen den Zweiten der anderen, ${legs(MODUS.boKo)}.</li>
       <li><b>Finale und Platz 3</b>Auch hier gewinnt, ${legs(MODUS.boFinal)}.</li>
     </ol>
