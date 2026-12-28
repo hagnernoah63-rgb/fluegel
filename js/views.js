@@ -112,6 +112,7 @@ function vWorkouts() {
   return `${topbar('Workouts')}${resumeBar()}<div class="wlist">${Object.entries(S.workouts).map(([id, w]) => {
     const last = S.log.find(l => l.wid === id);
     return `<article class="wk"><span class="wi">${icon(w.icon || 'dumbbell')}</span><div><h2>${esc(w.name)}</h2><p>${w.blocks.map(b => esc(blockText(b))).join(' · ')}</p>
+      <button class="look" data-a="exList" data-w="${esc(id)}">${icon('circle-help')}Übungen ansehen</button>
       <small>${last ? 'Zuletzt ' + fmtDay(ymd(last.date), { day: 'numeric', month: 'long' }) : 'Noch nicht gemacht'}</small></div>
       <div class="wa"><button class="go" data-a="start" data-w="${esc(id)}">${icon('play')}Starten</button>${btn('edit', 'pencil', w.name + ' bearbeiten', `data-w="${esc(id)}"`)}</div></article>`;
   }).join('')}</div><button class="soft wide" data-a="newWorkout">${icon('plus')}Eigenes Workout</button>`;
@@ -128,7 +129,7 @@ function vHistory() {
   if (histTab === 'ex') h = Object.entries(S.ex).filter(([, x]) => x.kind !== 'check').map(([id, x]) => {
     const all = S.log.flatMap(l => l.items.filter(i => i.ex === id && i.vals.length).map(i => ({ ...i, date: l.date }))), last = all[0], best = Math.max(0, ...all.filter(i => i.lvl === x.lvl).flatMap(i => i.vals));
     const up = last && canLevel(last);
-    return `<div class="xr ${up ? 'up' : ''}"><div><b>${esc(x.name)}</b><small>${esc(x.levels[x.lvl] || (x.kind === 'hold' ? `${x.s} s halten` : `Ziel ${x.lo === x.hi ? x.hi : x.lo + '–' + x.hi}`))}</small></div>
+    return `<div class="xr ${up ? 'up' : ''}"><div><button class="xn" data-a="guide" data-x="${esc(id)}"><b>${esc(x.name)}</b>${icon('circle-help')}</button><small>${esc(x.levels[x.lvl] || (x.kind === 'hold' ? `${x.s} s halten` : `Ziel ${x.lo === x.hi ? x.hi : x.lo + '–' + x.hi}`))}</small></div>
       <div class="xv"><b>${last ? last.vals.join('/') : '–'}</b><small>${best ? 'Bestwert ' + best : 'Noch keine Werte'}</small></div>
       ${up ? `<button class="go" data-a="level" data-x="${esc(id)}">${icon('chevron-up')}Nächste Stufe! ${esc(x.levels[x.lvl + 1])}</button>` : ''}</div>`;
   }).join('');
@@ -145,7 +146,8 @@ function vRun() {
   const st = A.steps[A.i], T = A.timer, ev = S.events[A.evId], x = st.t === 'set' ? S.ex[st.ex] : null;
   const head = `<header class="rh">${btn('quit', 'x', 'Workout beenden')}<i class="track"><i style="width:${A.i / A.steps.length * 100}%"></i></i><span id="clock">${mmss((Date.now() - A.start) / 1000)}</span></header>`;
   const desc = ev?.desc ? `<details class="rd"><summary>${icon('info')}Plan aus dem Kalender</summary><p>${esc(plainText(ev.desc))}</p></details>` : '';
-  const foot = `<footer class="rf">${btn('back', 'undo-2', 'Einen Schritt zurück', A.res.length || T ? '' : 'disabled')}${btn('skip', 'skip-forward', 'Überspringen')}</footer>`;
+  const foot = () => `<footer class="rf">${btn('back', 'undo-2', 'Einen Schritt zurück', A.res.length || T ? '' : 'disabled')}${help}${btn('skip', 'skip-forward', 'Überspringen')}</footer>`;
+  const gid = stepGuide(st), help = gid ? `<button class="help" data-a="guide" data-x="${esc(gid)}">${icon('circle-help')}So geht’s</button>` : '';
   const label = s => s.t === 'set' ? `${S.ex[s.ex]?.name}${s.n > 1 ? `, Satz ${s.r + 1}` : ''}` : s.name;
   if (T) {
     const P = T.ph[T.i], nx = T.ph[T.i + 1], rest = T.what === 'rest', b = st.t === 'int' ? st : null, paused = T.left != null;
@@ -154,7 +156,7 @@ function vRun() {
       <div class="ring"><svg viewBox="0 0 300 300"><circle class="rb" cx="150" cy="150" r="140"/><circle class="rfill" id="ring" cx="150" cy="150" r="140" stroke-dasharray="${RING}" stroke-dashoffset="${RING}"/></svg><div id="tsec" role="timer"></div></div>
       <p class="upnext">${rest ? `Gleich: <b>${esc(label(st))}</b>` : nx ? `Danach: <b>${esc(nx.l)}</b> ${secs(nx.s)}` : '&nbsp;'}</p>
       <div class="tb">${rest ? `<button class="soft" data-a="tadd" data-n="-15">−15 s</button><button class="cta" data-a="tdone">Weiter</button><button class="soft" data-a="tadd" data-n="15">+15 s</button>`
-        : `<button class="cta" data-a="tpause">${icon(paused ? 'play' : 'pause')}${paused ? 'Weiter' : 'Anhalten'}</button><button class="soft" data-a="tdone">${icon('check')}Fertig</button>`}</div>${foot}</div>`;
+        : `<button class="cta" data-a="tpause">${icon(paused ? 'play' : 'pause')}${paused ? 'Weiter' : 'Anhalten'}</button><button class="soft" data-a="tdone">${icon('check')}Fertig</button>`}</div>${foot()}</div>`;
   }
   let body;
   if (st.t === 'set') {
@@ -172,7 +174,7 @@ function vRun() {
       <div class="cfgs">${st.t === 'time' ? s('s', 'Minuten', 60) : s('sets', 'Sätze', 1) + s('rounds', 'Runden', 1) + s('work', 'Arbeit', 1, ' s') + s('rest', 'Pause', 5, ' s') + (st.sets > 1 ? s('setRest', 'Satzpause', 15, ' s') : '')}</div>
       <button class="cta huge" data-a="runStart">${icon('play')}Start</button>`;
   }
-  return `<div class="run">${head}${body}${desc}${foot}</div>`;
+  return `<div class="run">${head}${body}${desc}${foot()}</div>`;
 }
 function vFinish() {
   const l = finished; if (!l) { view = 'today'; return vToday(); }

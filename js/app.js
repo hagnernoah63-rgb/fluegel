@@ -75,6 +75,8 @@ const acts = {
     l.evId = id; save('log'); render(); toast('Termin angelegt');
   },
   level(d) { const x = S.ex[d.x]; x.lvl++; save('ex'); fx.win(); render(); toast(`${x.name}: jetzt ${x.levels[x.lvl]}`, () => { x.lvl--; save('ex'); render(); }); },
+  guide: d => { sheet(() => guideSheet(d.x, d.back)); dlg().querySelector('.sb').scrollTop = 0; },
+  exList: d => sheet(() => exListSheet(d.w)),
   // Verlauf
   tab: d => { histTab = d.t; render('fade'); },
   log: d => sheet(() => logSheet(d.id)),
