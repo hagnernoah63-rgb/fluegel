@@ -155,7 +155,7 @@ async function sync() {
       S.queue = S.queue.filter(q => q !== o); save('queue');
     }
     const from = new Date(); from.setHours(0, 0, 0, 0); from.setDate(from.getDate() - 14);
-    const to = new Date(from); to.setDate(to.getDate() + 42);
+    const to = new Date(from); to.setDate(to.getDate() + 14 + 90);
     const got = {}; let page = '', mail = '';
     do {
       const r = await api(`${API}?` + new URLSearchParams({ singleEvents: 'true', orderBy: 'startTime', maxResults: '250', timeMin: from.toISOString(), timeMax: to.toISOString(), ...(page ? { pageToken: page } : {}) }));
@@ -186,6 +186,7 @@ function demoEvents() {
     mk(addMin(now, 65), 45, '💪🛡️ Calisthenics Oberkörper + Prävention', 'Zuhause', up), mk(addMin(now, 150), 60, 'Abendessen'),
     mk(at(-1, 18), 90, '✅ 💪 Krafttraining (Pflicht)', 'Turnhalle'), mk(at(-1, 10), 90, 'Lernen: BWL'),
     mk(at(1, 9), 90, 'Vorlesung BWL', 'Hörsaal 1'), mk(at(1, 18), 60, '🦵💪 Calisthenics: Beine explosiv + Oberkörper', 'Zuhause'),
+    mk(at(8, 9, 30), 30, 'Zahnarzt', 'Praxis am Markt'),
     mk(at(2, 11), 120, 'Lernen: SQL', 'Bibliothek'),
     mk(at(3, 10), 35, '⏱️ Test 1: 3 km auf Zeit', 'Laufstrecke', '15 Min. aufwärmen, dann 3 km so schnell wie möglich.'),
     mk(at(4, 18), 40, '⚡ Sprintblöcke + Nordics', 'Sportplatz'), mk(at(5, 18), 45, '🚀⚽ Speed + Ball', 'Sportplatz'), mk(at(6, 14), 120, 'Testspiel', 'Sportplatz'),

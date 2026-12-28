@@ -20,7 +20,7 @@ function render(anim) {
   }
   paintTimer();
 }
-function go(v, anim = 'fade') { view = v; openId = null; document.getElementById('toast').className = ''; render(anim); scrollTo(0, 0); }
+function go(v, anim = 'fade') { view = v; filter = 'all'; openId = null; document.getElementById('toast').className = ''; render(anim); scrollTo(0, 0); }
 
 let toastT;
 function toast(msg, undo) {
@@ -33,6 +33,7 @@ function shiftDay(n) { day = n ? addDays(day, n) : ymd(Date.now()); openId = nul
 
 const acts = {
   go: d => { if (d.v === 'today') day = ymd(Date.now()); go(d.v); },
+  filter: d => { filter = d.t; day = ymd(Date.now()); openId = null; render('fade'); scrollTo(0, 0); },
   day: d => shiftDay(+d.n), goday: d => { day = d.d; go('today'); },
   open: d => { openId = openId === d.id ? null : d.id; render(); },
   check(d, el) {
@@ -126,9 +127,11 @@ const changes = {
 };
 const forms = {
   add(f) {
-    const [h, m] = f.get('h').split(':').map(Number), s = fromYmd(day); s.setHours(h, m); const id = newId();
+    const [h, m] = f.get('h').split(':').map(Number), s = fromYmd(f.get('d')); s.setHours(h, m); const id = newId();
     change({ op: 'create', id, remind: S.set.remind, ev: { id, title: f.get('t').trim(), loc: '', desc: '', allDay: false, start: s.getTime(), end: addMin(s.getTime(), +f.get('m')) } });
-    closeSheet(); render(); toast('Termin angelegt');
+    closeSheet();
+    if (view === 'today') { if (filter === 'all') day = f.get('d'); else { filter = ruleFor(S.events[id]) ? 'sport' : 'other'; if (f.get('d') < ymd(Date.now())) { filter = 'all'; day = f.get('d'); } } }
+    render(); toast(`Termin angelegt: ${fmtDay(f.get('d'), { weekday: 'short', day: 'numeric', month: 'short' })}, ${f.get('h')}`);
   },
   log(f, d) {
     const l = S.log.find(x => x.id === d.id);
@@ -167,7 +170,7 @@ document.addEventListener('change', e => { const el = e.target.closest('[data-c]
 document.addEventListener('submit', e => { e.preventDefault(); forms[e.target.dataset.f]?.(new FormData(e.target), e.target.dataset); });
 
 let tx = null, ty;
-app.addEventListener('touchstart', e => { tx = view === 'today' && e.touches.length === 1 ? e.touches[0].clientX : null; ty = e.touches[0].clientY; }, { passive: true });
+app.addEventListener('touchstart', e => { tx = view === 'today' && filter === 'all' && e.touches.length === 1 ? e.touches[0].clientX : null; ty = e.touches[0].clientY; }, { passive: true });
 app.addEventListener('touchend', e => { if (tx == null) return; const dx = e.changedTouches[0].clientX - tx, dy = e.changedTouches[0].clientY - ty; tx = null; if (Math.abs(dx) > 70 && Math.abs(dy) < 45) shiftDay(dx < 0 ? 1 : -1); });
 
 function paintTimer() {

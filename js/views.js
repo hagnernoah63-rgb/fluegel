@@ -1,5 +1,5 @@
 // Alle Bildschirme als HTML-Funktionen
-let view = 'today', day = ymd(Date.now()), openId = null, histTab = 'log';
+let filter = 'all', view = 'today', day = ymd(Date.now()), openId = null, histTab = 'log';
 const btn = (a, ic, label, attr = '', cls = '') => `<button class="ib ${cls}" data-a="${a}" ${attr} aria-label="${esc(label)}">${icon(ic)}</button>`;
 const RING = 2 * Math.PI * 140;
 
@@ -61,14 +61,32 @@ function hero() {
   return `<section id="hero">${live ? big(live) : `<div class="free"><b>Jetzt</b><h2>${next ? 'Freie Zeit' : 'Nichts mehr geplant'}</h2></div>`}
     ${next ? `<div class="next"><div><b>Als Nächstes in <strong>${inTime(next.start - now)}</strong></b><h3>${esc(cleanTitle(next.title))}</h3><p>${ymd(next.start) === today ? '' : 'Morgen, '}${hm(next.start)}${next.loc ? ' · ' + esc(next.loc) : ''}</p></div>${startBtn(next, 'mini')}</div>` : ''}</section>`;
 }
+const FILTERS = [['all', 'Alles'], ['sport', 'Sport'], ['other', 'Termine']];
+const filterTabs = () => `<div class="tabs">${FILTERS.map(([k, n]) => `<button data-a="filter" data-t="${k}" aria-pressed="${k === filter}">${n}</button>`).join('')}</div>`;
+// Reiter Sport / Termine: ab heute nach Tagen sortiert
+function vAgenda() {
+  const today = ymd(Date.now()), groups = {};
+  for (const e of Object.values(S.events)) {
+    if (!!ruleFor(e) !== (filter === 'sport')) continue;
+    const s = e.allDay ? e.start : ymd(e.start), last = e.allDay ? addDays(e.end, -1) : s;
+    if (last >= today) (groups[s < today ? today : s] ||= []).push(e);
+  }
+  const days = Object.keys(groups).sort();
+  const name = d => d === today ? 'Heute' : d === addDays(today, 1) ? 'Morgen' : fmtDay(d, { weekday: 'long', day: 'numeric', month: 'long' });
+  const list = days.map(d => `<section><h2 class="dh">${name(d)}</h2><ul>${groups[d].sort((a, b) => (b.allDay - a.allDay) || (a.allDay ? 0 : a.start - b.start)).map(row).join('')}</ul></section>`).join('');
+  const empty = filter === 'sport' ? ['dumbbell', 'Kein Sport geplant', 'Trainings aus deinem Kalender erscheinen hier.'] : ['calendar-plus', 'Keine Termine', 'Zahnarzt, Uni, Treffen: Mit + legst du einen an.'];
+  return `${topbar(filter === 'sport' ? 'Sport' : 'Termine')}${syncBar()}${resumeBar()}${filterTabs()}
+  <div class="list agenda">${list || `<div class="empty">${icon(empty[0])}<h2>${empty[1]}</h2><p>${empty[2]}</p></div>`}</div>`;
+}
 function vToday() {
+  if (filter !== 'all') return vAgenda();
   const today = ymd(Date.now()), isT = day === today, evs = eventsOn(day), open = evs.filter(e => !isDone(e)), done = evs.filter(isDone);
   const rel = isT ? 'Heute' : day === addDays(today, 1) ? 'Morgen' : day === addDays(today, -1) ? 'Gestern' : fmtDay(day, { weekday: 'long' });
   const pct = evs.length ? done.length / evs.length * 100 : 0;
   const empty = !S.set.connected && !S.set.demo && !evs.length
     ? `<div class="empty">${icon('calendar-plus')}<h2>Verbinde deinen Google Kalender</h2><p>Dann stehen hier alle Termine von heute.</p><button class="cta" data-a="go" data-v="settings">Kalender verbinden</button><button class="soft" data-a="demo">Mit Beispieltag testen</button></div>`
     : `<div class="empty">${icon('moon')}<h2>Keine Termine</h2><p>Mit + legst du einen an.</p></div>`;
-  return `${topbar(rel)}${syncBar()}${resumeBar()}
+  return `${topbar(rel)}${syncBar()}${resumeBar()}${evs.length || S.set.connected || S.set.demo ? filterTabs() : ''}
   <nav class="days">${btn('day', 'chevron-left', 'Tag zurück', 'data-n="-1"')}<button class="dlabel" data-a="day" data-n="0">${fmtDay(day)}</button>${btn('day', 'chevron-right', 'Tag vor', 'data-n="1"')}</nav>
   <div class="cols">${isT && (evs.length || S.set.connected || S.set.demo) ? hero() : ''}
   <section class="list">${evs.length ? `<div class="bar"><span><b>${done.length} von ${evs.length}</b> erledigt</span><i class="track"><i style="width:${pct}%"></i></i></div>
@@ -247,7 +265,8 @@ let testType = '3km';
 function addSheet() {
   const d = new Date(Math.ceil((Date.now() + 6e4) / 9e5) * 9e5);
   return `${shHead('Neuer Termin')}<form data-f="add"><label class="fld">Titel<input name="t" id="add-t" required autocomplete="off" placeholder="z. B. Lernen IM"></label>
+  <label class="fld">Datum<input type="date" name="d" required value="${day}"></label>
   <div class="two"><label class="fld">Uhrzeit<input type="time" name="h" required value="${hm(d)}"></label><label class="fld">Dauer<select name="m">${[15, 30, 45, 60, 90, 120, 180].map(m => `<option value="${m}" ${m === 60 ? 'selected' : ''}>${m} min</option>`).join('')}</select></label></div>
-  <p class="hint">${fmtDay(day)}</p><button class="cta">Anlegen</button></form>`;
+  <button class="cta">Anlegen</button></form>`;
 }
 const quitSheet = () => `${shHead('Workout beenden?')}<div class="col"><button class="cta" data-a="close">Weiter trainieren</button><button class="soft wide" data-a="quitSave">${icon('check')}Beenden und speichern</button><button class="soft wide danger" data-a="quitDrop">${icon('trash-2')}Verwerfen</button></div>`;
