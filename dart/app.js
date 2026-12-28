@@ -8,7 +8,7 @@ const DB = DART_DB.replace(/\/+$/, '');
 
 let code = '', edit = false, T = null, P = null, tab = 'plan', only = '', conn = 'off', missing = false;
 let pend = {}, es = null, sending = false, draft = null;
-let cnt = null, buf = '';
+let cnt = null, mult = 'S';
 
 /* ---------- Speicher und Live-Abgleich (Firebase REST + EventSource, ohne SDK) ---------- */
 const url = (c, p = '') => `${DB}/t/${c}${p}.json`;
@@ -36,7 +36,7 @@ function clean(d) {
   const ties = {};
   for (const [g, l] of Object.entries(d.ties || {})) ties[g] = Object.values(l || {}).filter(Array.isArray);
   const live = {};
-  for (const [k, l] of Object.entries(d.live || {})) if (l && (l.first === 0 || l.first === 1)) live[k] = { pa: l.pa, pb: l.pb, first: l.first, out: l.out === 's' ? 's' : 'd', t: Object.values(l.t || {}).filter(X01.possible).slice(0, 900) };
+  for (const [k, l] of Object.entries(d.live || {})) if (l && (l.first === 0 || l.first === 1)) live[k] = { pa: l.pa, pb: l.pb, first: l.first, out: l.out === 's' ? 's' : 'd', d: (l.d ? Object.values(l.d) : Object.values(l.t || {}).map(x => 'V' + x)).filter(X01.valid).slice(0, 2500) };
   return { name: String(d.name || 'Dart-Turnier').slice(0, 40), start: n(d.start, 101, 1001, 501), mode, groups, advance: n(d.advance, 1, L.maxAdv(groups), 1), boards: n(d.boards, 1, L.maxBoards, 1), boGroup: bo(d.boGroup), boKo: bo(d.boKo), boFinal: bo(d.boFinal), third: !!d.third, players, results, ties, live, out: d.out === 's' ? 's' : 'd', draw: d.draw || 0 };
 }
 
@@ -106,7 +106,7 @@ function open() {
   }
   const [, c, e] = location.hash.match(/^#([a-z0-9]{10,20})(\.e)?$/) || [];
   if (es) es.close();
-  es = null; raw = T = P = null; pend = {}; missing = false; code = c || ''; tab = 'plan'; only = ''; buf = '';
+  es = null; raw = T = P = null; pend = {}; missing = false; code = c || ''; tab = 'plan'; only = ''; mult = 'S';
   cnt = code ? store.get('c:' + code) : null;
   $('#dlg').close();
   if (!code) { draft ||= newDraft(); return render(); }
@@ -159,50 +159,48 @@ function liveOf(m) {
   return l && l.pa === m.a && l.pb === m.b ? { l, st: X01.state(l, T.start, Plan.need(m.bo)) } : null;
 }
 
+const num = (x, n = 2) => x.toFixed(n).replace('.', ',');
+const ICO = {
+  back: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4l-8 8 8 8" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  undo: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5v8h8L8 10c4-3 9-2 12 5 0-9-8-13-14-8z" fill="currentColor"/></svg>',
+  dart: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 22l9-9" stroke="currentColor" stroke-width="1.6"/><path d="M8.5 13.5l5-5 2 2-5 5z" fill="currentColor"/><path d="M14 8l1-4 4-3v4h4l-3 4-4 1z" fill="currentColor"/></svg>'
+};
 function vCount(m, { l, st }) {
-  const dbl = l.out === 'd', p = st.turn, ids = [m.a, m.b], over = st.win !== null;
-  const way = over ? null : X01.way(st.rest[p], dbl);
-  const side = i => `<div class="side ${!over && p === i ? 'on' : ''}"><span class="n">${nm(ids[i])}</span><b>${st.rest[i]}</b><span>${m.bo > 1 ? `Legs ${st.legs[i]}, ` : ''}Schnitt ${st.n[i] ? (st.sum[i] / st.n[i]).toFixed(1).replace('.', ',') : '0'}</span><span>${st.last[i] === null ? '&nbsp;' : `Zuletzt ${st.last[i]}`}</span></div>`;
-  const head = `<div class="ctop"><button class="btn" data-do="leave">Zurück</button><span>Board ${m.board}, ${esc(m.label)}${m.bo > 1 ? `, Leg ${st.leg}` : ''}</span><button class="btn" data-do="undo" ${l.t.length ? '' : 'disabled'}>Rückgängig</button></div><div class="sides">${side(0)}${side(1)}</div>`;
-  if (over) return `<div class="count">${head}<div class="fin"><h2>${nm(ids[st.win])} gewinnt ${st.legs[st.win]} : ${st.legs[1 - st.win]}</h2><button class="btn go" data-do="finish">Ergebnis speichern</button><p class="mut">Vertippt? Oben auf „Rückgängig“ tippen.</p></div></div>`;
-  return `<div class="count">${head}
-    <p class="way">${way ? `Weg zum Check: <b>${way.join(', ')}</b>` : `${nm(ids[p])} ist dran`}</p>
-    <div class="ent"><output id="buf">${buf || '<span>Punkte der Aufnahme</span>'}</output></div>
-    <div class="quick">${[26, 41, 45, 60, 85, 100, 140, 180].map(x => `<button data-hit="${x}">${x}</button>`).join('')}</div>
-    <div class="pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(x => `<button data-key="${x}">${x}</button>`).join('')}<button data-key="C" aria-label="Löschen">←</button><button data-key="0">0</button><button data-key="OK" class="ok">OK</button></div>
-    <div class="quick two"><button data-hit="0">Überworfen / 0</button>${way ? `<button class="chk" data-hit="${st.rest[p]}">${st.rest[p]} gecheckt</button>` : ''}</div></div>`;
+  const dbl = l.out === 'd', ids = [m.a, m.b], over = st.win !== null, legs = Plan.need(m.bo);
+  const way = over ? null : X01.way(st.rest[st.turn], dbl, st.left);
+  const row = i => {
+    const on = !over && st.turn === i, c = st.cur[i], tips = on && way ? way : [];
+    const box = [0, 1, 2].map(k => c[k] ? `<i>${X01.label(c[k])}</i>` : `<i class="tip">${tips[k - c.length] || ''}</i>`).join('');
+    return `<div class="pl ${on ? 'on' : ''}"><div class="r"><b>${st.rest[i]}</b><span>${nm(ids[i])}</span></div><div class="v ${st.bust[i] ? 'bust' : ''}"><div>${box}</div><span>${st.bust[i] ? 'Überworfen' : c.reduce((s, x) => s + X01.value(x), 0)}</span></div><div class="st"><span>Legs: <b>${st.legs[i]}</b></span><span aria-label="Geworfene Darts">${ICO.dart}<b>${st.darts[i]}</b></span><span aria-label="Average">Ø <b>${num(st.avg(i))}</b></span></div></div>`;
+  };
+  const head = `<div class="ctop"><button data-do="leave" aria-label="Zurück">${ICO.back}</button><div><h2>${esc(m.label)}</h2><span>${T.start}, ${dbl ? 'Double' : 'Single'} Out, ${legs === 1 ? '1 Leg' : `First to ${legs} Legs`}, Board ${m.board}</span></div></div>${row(0)}${row(1)}`;
+  if (over) {
+    const line = (t, f) => `<tr><td>${f(0)}</td><th>${t}</th><td>${f(1)}</td></tr>`;
+    return `<div class="count">${head}<div class="fin"><h2>${nm(ids[st.win])} gewinnt ${st.legs[st.win]} : ${st.legs[1 - st.win]}</h2><table class="cmp">${line('Average', i => num(st.avg(i)))}${line('Darts', i => st.darts[i])}${line('Höchste Aufnahme', i => st.hi[i])}${line('180er', i => st.x180[i])}${line('Höchstes Finish', i => st.fin[i] || '–')}</table><button class="btn go" data-do="finish">Ergebnis speichern</button><button class="btn" data-do="undo">Letzten Dart zurück</button></div></div>`;
+  }
+  const k = n => `<button data-dart="${n}" ${n === 25 && mult === 'T' ? 'disabled' : ''}>${n}</button>`;
+  return `<div class="count">${head}<div class="keys ${mult}">${range(1, 20).map(k).join('')}${k(25)}${k(0)}<button class="kd" data-mult="D" aria-pressed="${mult === 'D'}">DOUBLE</button><button class="kt" data-mult="T" aria-pressed="${mult === 'T'}">TRIPLE</button><button class="ku" data-do="undo" aria-label="Letzten Dart zurücknehmen" ${l.d.length ? '' : 'disabled'}>${ICO.undo}</button></div></div>`;
 }
 
 let lock = null;
 const awake = async on => { try { if (on && !lock) { lock = await navigator.wakeLock.request('screen'); lock.onrelease = () => { lock = null; }; } else if (!on && lock) { await lock.release(); lock = null; } } catch { /* nicht unterstützt */ } };
 
-function goCount(id) { cnt = id; buf = ''; store.set('c:' + code, id); render(); scrollTo(0, 0); }
+function goCount(id) { cnt = id; mult = 'S'; store.set('c:' + code, id); render(); scrollTo(0, 0); }
 function startCount(first) {
   const { id, pa, pb } = $('#who').dataset, m = P.all.find(m => m.id === id);
   $('#dlg').close();
   if (!m || m.a !== pa || m.b !== pb) return toast('Die Paarung hat sich gerade geändert.');
-  save('/live/' + id, { pa, pb, first, out: T.out, t: [] }); goCount(id);
+  save('/live/' + id, { pa, pb, first, out: T.out, d: [] }); goCount(id);
 }
-function hit(x) {
+function throwDart(n) {
   const m = P.all.find(m => m.id === cnt), v = liveOf(m); if (!v || v.st.win !== null) return;
-  const p = v.st.turn, c = X01.check(v.st.rest[p], x, v.l.out === 'd');
-  buf = '';
-  if (!c.ok) { toast(c.why); return render(); }
-  const l = { ...v.l, t: [...v.l.t, c.score] }, st = X01.state(l, T.start, Plan.need(m.bo));
+  const c = n === 0 ? '0' : mult + n; if (!X01.valid(c)) return;
+  const who = T.players.find(q => q.id === [m.a, m.b][v.st.turn]).name;
+  mult = 'S';
+  const l = { ...v.l, d: [...v.l.d, c] }, st = X01.state(l, T.start, Plan.need(m.bo));
   save('/live/' + cnt, l);
-  if (c.bust) toast('Überworfen, zählt 0.');
-  else if (st.legWin !== null && st.win === null) toast(`Leg für ${T.players.find(q => q.id === [m.a, m.b][p]).name}.`);
+  if (st.event === 'leg' && st.win === null) toast(`Leg für ${who}.`);
 }
-function key(k) {
-  if (k === 'OK') return buf === '' ? toast('Erst die Punkte eingeben.') : hit(+buf);
-  buf = k === 'C' ? buf.slice(0, -1) : +(buf + k) <= 180 ? String(+(buf + k)) : buf;
-  $('#buf').innerHTML = buf || '<span>Punkte der Aufnahme</span>';
-}
-document.addEventListener('keydown', e => {
-  if (!cnt || !$('.pad') || $('#dlg').open || e.ctrlKey || e.metaKey) return;
-  const k = /^\d$/.test(e.key) ? e.key : { Backspace: 'C', Enter: 'OK' }[e.key];
-  if (k) { e.preventDefault(); key(k); }
-});
 
 function vPlan() {
   let h = '';
@@ -221,9 +219,22 @@ function vPlan() {
   return h;
 }
 
+// Werte aus allen mitgezählten Spielen
+function stats() {
+  const by = new Map(T.players.map(p => [p.id, { id: p.id, p: 0, d: 0, h: 0, x: 0, f: 0 }])), n = v => Number.isFinite(v) && v > 0 ? v : 0;
+  for (const m of P.all) if (m.res) for (const [id, s] of [[m.a, m.res.sa], [m.b, m.res.sb]]) if (s) {
+    const q = by.get(id); q.p += n(s.p); q.d += n(s.d); q.x += n(s.x); q.h = Math.max(q.h, n(s.h)); q.f = Math.max(q.f, n(s.f));
+  }
+  return [...by.values()].filter(q => q.d).sort((a, b) => b.p / b.d - a.p / a.d);
+}
+const vStats = () => {
+  const l = stats();
+  return l.length ? `<section><h2>Averages</h2><table><thead><tr><th></th><th>Name</th><th>180er</th><th>Höchste</th><th>Finish</th><th>Ø</th></tr></thead><tbody>${l.map((q, i) => `<tr><td>${i + 1}</td><td>${nm(q.id)}</td><td>${q.x}</td><td>${q.h}</td><td>${q.f || '–'}</td><td>${num(q.p / q.d * 3, 1)}</td></tr>`).join('')}</tbody></table><p class="mut" style="margin-top:12px">Aus allen Spielen, die mit dem Zähler gespielt wurden.</p></section>` : '';
+};
+
 function vTable() {
   return `<div class="w"><section><h2>${T.mode === 'rr' ? 'Tabelle' : 'Gruppen'}</h2><div class="tabs">${P.groups.map(g => `<div>${P.groups.length > 1 ? `<h3>${g.name}</h3>` : ''}<table><thead><tr><th>Platz</th><th>Name</th><th>Spiele</th><th>Legs</th><th>Diff.</th><th>Punkte</th></tr></thead><tbody>${g.rows.map((r, i) => `<tr class="${T.mode === 'gk' && i < T.advance ? 'up' : ''}"><td>${i + 1}</td><td>${nm(r.id)}</td><td>${r.sp}</td><td>${r.lp}:${r.lm}</td><td>${r.lp - r.lm > 0 ? '+' : ''}${r.lp - r.lm}</td><td>${r.s * 3}</td></tr>`).join('')}</tbody></table>${edit && g.ties.length ? `<button class="btn" style="margin-top:12px" data-tie="${P.groups.indexOf(g)}">${g.open ? 'Stechen eintragen' : 'Stechen ändern'}</button>` : ''}</div>`).join('')}</div>
-  <p class="mut" style="margin-top:20px">${T.mode === 'gk' ? 'Grün markierte Plätze kommen weiter. ' : ''}3 Punkte pro Sieg. Reihenfolge: Punkte, Leg-Differenz, gewonnene Legs, direkter Vergleich, Stechen.</p></section></div>`;
+  <p class="mut" style="margin-top:20px">${T.mode === 'gk' ? 'Grün markierte Plätze kommen weiter. ' : ''}3 Punkte pro Sieg. Reihenfolge: Punkte, Leg-Differenz, gewonnene Legs, direkter Vergleich, Stechen.</p></section>${vStats()}</div>`;
 }
 
 function vTree() {
@@ -246,7 +257,7 @@ function render() {
   document.title = T.name;
   if (cnt) {
     const m = P.all.find(m => m.id === cnt), v = edit && liveOf(m);
-    if (v) { $('#head').hidden = true; awake(true); const f = document.activeElement?.dataset?.key; app.innerHTML = vCount(m, v); if (f) $(`[data-key="${f}"]`)?.focus({ preventScroll: true }); return; }
+    if (v) { $('#head').hidden = true; awake(true); const f = document.activeElement?.dataset?.dart; app.innerHTML = vCount(m, v); if (f) $(`[data-dart="${f}"]`)?.focus({ preventScroll: true }); return; }
     cnt = null; store.set('c:' + code, null);
   }
   awake(false);
@@ -317,7 +328,7 @@ function dMatch(id) {
   const m = P.all.find(m => m.id === id); if (!m) return;
   const f = Plan.need(m.bo), b = (a, c) => `<button data-res="${a}:${c}" aria-pressed="${!!m.res && m.res.a === a && m.res.b === c}">${a} : ${c}</button>`;
   if (liveOf(m)) return goCount(id);
-  const count = m.res ? '' : `<h2>Wer fängt an?</h2><p class="mut">${esc(m.label)}, Board ${m.board}. Danach zählst du hier jede Aufnahme mit.</p><div class="who" id="who" data-id="${m.id}" data-pa="${m.a}" data-pb="${m.b}"><button class="btn go" data-first="0">${nm(m.a)}</button><button class="btn go" data-first="1">${nm(m.b)}</button></div>
+  const count = m.res ? '' : `<h2>Wer fängt an?</h2><p class="mut">${esc(m.label)}, Board ${m.board}. Danach zählst du hier jeden Dart mit.</p><div class="who" id="who" data-id="${m.id}" data-pa="${m.a}" data-pb="${m.b}"><button class="btn go" data-first="0">${nm(m.a)}</button><button class="btn go" data-first="1">${nm(m.b)}</button></div>
     <div class="seg" role="group" aria-label="Auschecken">${[['d', 'Double Out'], ['s', 'Single Out']].map(([v, t]) => `<button data-out="${v}" aria-pressed="${T.out === v}">${t}</button>`).join('')}</div>`;
   dlg(`${count}${m.res ? `<h2>Ergebnis ändern</h2><p class="mut">${esc(m.label)}, Board ${m.board}</p>` : '<h3 style="margin-top:26px">Oder nur das Ergebnis eintragen</h3>'}<div class="duo" data-id="${m.id}" data-pa="${m.a}" data-pb="${m.b}"><div><b>${nm(m.a)}</b>${range(0, f - 1).map(l => b(f, l)).join('')}</div><div><b>${nm(m.b)}</b>${range(0, f - 1).map(l => b(l, f)).join('')}</div></div><div class="row">${m.res ? '<button class="btn del" data-do="clear">Ergebnis löschen</button>' : '<span></span>'}<button class="btn" data-do="close">Abbrechen</button></div>`);
 }
@@ -357,15 +368,15 @@ async function send(u) {
 const acts = {
   start, share: dShare, names: dNames, redraw: dRedraw, close: () => $('#dlg').close(),
   new() { location.hash = ''; scrollTo(0, 0); },
-  leave() { cnt = null; buf = ''; store.set('c:' + code, null); render(); scrollTo(0, 0); },
+  leave() { cnt = null; mult = 'S'; store.set('c:' + code, null); render(); scrollTo(0, 0); },
   undo() {
-    const v = liveOf(P.all.find(m => m.id === cnt)); if (!v || !v.l.t.length) return;
-    buf = ''; save('/live/' + cnt, { ...v.l, t: v.l.t.slice(0, -1) });
+    const v = liveOf(P.all.find(m => m.id === cnt)); if (!v || !v.l.d.length) return;
+    mult = 'S'; save('/live/' + cnt, { ...v.l, d: v.l.d.slice(0, -1) });
   },
   finish() {
     const id = cnt, m = P.all.find(m => m.id === id), v = liveOf(m); if (!v || v.st.win === null) return;
-    const [a, b] = v.st.legs; cnt = null; store.set('c:' + code, null);
-    save('/results/' + id, { a, b, pa: m.a, pb: m.b }); save('/live/' + id, null);
+    const st = v.st, [a, b] = st.legs, stat = i => ({ p: st.sum[i], d: st.darts[i], h: st.hi[i], x: st.x180[i], f: st.fin[i] }); cnt = null; store.set('c:' + code, null);
+    save('/results/' + id, { a, b, pa: m.a, pb: m.b, sa: stat(0), sb: stat(1) }); save('/live/' + id, null);
     scrollTo(0, 0); toast('Ergebnis gespeichert.');
   },
   clear() { save('/results/' + $('.duo').dataset.id, null); $('#dlg').close(); },
@@ -393,8 +404,8 @@ document.addEventListener('click', e => {
   else if (d.rank) rank(d.rank);
   else if (d.first) startCount(+d.first);
   else if (d.out) { save('/out', d.out); dMatch($('#who').dataset.id); }
-  else if (d.key) key(d.key);
-  else if (d.hit) hit(+d.hit);
+  else if (d.dart) throwDart(+d.dart);
+  else if (d.mult) { mult = mult === d.mult ? 'S' : d.mult; render(); }
   else if (d.res) {
     const [a, c] = d.res.split(':').map(Number), x = $('.duo').dataset, m = P.all.find(m => m.id === x.id);
     $('#dlg').close();
