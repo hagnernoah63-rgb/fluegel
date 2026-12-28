@@ -104,7 +104,7 @@ small{font-size:14px;color:var(--mut);font-weight:500}
 .sum{width:100%;text-align:left}.sum li{display:flex;justify-content:space-between;gap:12px;padding:9px 4px}.sum span{color:var(--mut)}.sum b{font:700 21px var(--h)}.win .cta{margin-top:auto}
 .confetti{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:9}
 
-.sec{padding:22px 0 6px;max-width:680px}.sec h2{font-size:28px;margin-bottom:8px}.sec p{color:var(--mut);margin-bottom:10px}.ok{display:flex;gap:8px}.ok .i{color:var(--green)}code{color:var(--neon);overflow-wrap:anywhere;font-size:15px}
+.sec a{color:var(--neon)}.sec{padding:22px 0 6px;max-width:680px}.sec h2{font-size:28px;margin-bottom:8px}.sec p{color:var(--mut);margin-bottom:10px}.ok{display:flex;gap:8px}.ok .i{color:var(--green)}code{color:var(--neon);overflow-wrap:anywhere;font-size:15px}
 .btns{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
 .fld{display:grid;gap:6px;margin:12px 0;color:var(--mut);font-size:16px}input:not([type=checkbox]):not([type=file]),select{width:100%;min-height:52px;border:0;border-radius:14px;background:var(--c2);padding:0 14px;font-size:18px;color:var(--ink);appearance:none}
 select{background:var(--c2) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='9' fill='none' stroke='%23a3aca5' stroke-width='2.5'%3E%3Cpath d='m1 1 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 14px center;padding-right:36px}

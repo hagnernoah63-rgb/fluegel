@@ -193,7 +193,7 @@ function vSettings() {
     <button class="soft wide" data-a="ruleAdd">${icon('plus')}Zuordnung</button></section>
   <section class="sec"><h2>Daten</h2><p>Alles liegt nur auf diesem Gerät. Mit Export und Import nimmst du es auf ein anderes mit.</p>
     <div class="btns"><button class="soft" data-a="export">${icon('download')}Export</button><button class="soft" data-a="import">${icon('upload')}Import</button><input type="file" id="file" accept=".json,application/json" data-c="file" hidden>
-    ${S.set.demo && !DEMO ? '<button class="soft" data-a="demoOff">Beispieltag beenden</button>' : !on && !S.set.demo ? '<button class="soft" data-a="demo">Beispieltag laden</button>' : ''}</div></section>`;
+    ${S.set.demo && !DEMO ? '<button class="soft" data-a="demoOff">Beispieltag beenden</button>' : !on && !S.set.demo ? '<button class="soft" data-a="demo">Beispieltag laden</button>' : ''}</div><p><a href="datenschutz.html">Datenschutz</a></p></section>`;
 }
 
 // ---- Blätter (Dialoge) ----
