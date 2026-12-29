@@ -48,7 +48,7 @@ function row(e) {
     <button class="main" data-a="open" ${id} aria-expanded="${open}"><span class="when">${e.allDay ? 'Ganztägig' : `${hm(e.start)}–${hm(e.end)}`}${st === 'late' ? '<em>Verpasst</em>' : st === 'live' ? '<em>Jetzt</em>' : ''}</span>
       <span class="ttl">${title}</span>${e.loc ? `<span class="loc">${icon('map-pin')}${esc(e.loc)}</span>` : ''}${coachTag(e)}</button>
     ${startBtn(e, 'mini') || `<span class="ricon">${icon(evIcon(e))}</span>`}</div>
-    ${open ? `<div class="more"><p>${esc(desc) || 'Keine Beschreibung.'}</p><div class="btns">${done ? (ruleFor(e) === 'TEST' ? `<button class="soft" data-a="test" ${id}>${icon('timer')}Weiteren Test eintragen</button>` : '') : move}<button class="soft danger" data-a="del" ${id}>${icon('trash-2')}Löschen</button></div></div>` : st === 'late' && evening ? `<div class="more slim">${move}</div>` : ''}</li>`;
+    ${open ? `<div class="more"><p>${esc(desc) || 'Keine Beschreibung.'}</p><div class="btns">${rowRun(e)}${done ? (ruleFor(e) === 'TEST' ? `<button class="soft" data-a="test" ${id}>${icon('timer')}Weiteren Test eintragen</button>` : '') : move}<button class="soft danger" data-a="del" ${id}>${icon('trash-2')}Löschen</button></div></div>` : rowRun(e) || (st === 'late' && evening) ? `<div class="more slim"><div class="btns">${rowRun(e)}${st === 'late' && evening ? move : ''}</div></div>` : ''}</li>`;
 }
 function hero() {
   const now = Date.now(), today = ymd(now), evs = Object.values(S.events).filter(e => !e.allDay && !isDone(e));
@@ -76,7 +76,7 @@ function vAgenda() {
   const name = d => d === today ? 'Heute' : d === addDays(today, 1) ? 'Morgen' : fmtDay(d, { weekday: 'long', day: 'numeric', month: 'long' });
   const list = days.map(d => `<section><h2 class="dh">${name(d)}</h2><ul>${groups[d].sort((a, b) => (b.allDay - a.allDay) || (a.allDay ? 0 : a.start - b.start)).map(row).join('')}</ul></section>`).join('');
   const empty = filter === 'sport' ? ['dumbbell', 'Kein Sport geplant', 'Trainings aus deinem Kalender erscheinen hier.'] : ['calendar-plus', 'Keine Termine', 'Zahnarzt, Uni, Treffen: Mit + legst du einen an.'];
-  return `${topbar(filter === 'sport' ? 'Sport' : 'Termine')}${syncBar()}${resumeBar()}${filterTabs()}
+  return `${topbar(filter === 'sport' ? 'Sport' : 'Termine')}${syncBar()}${resumeBar()}${filterTabs()}${filter === 'sport' ? laufBtn() : ''}
   <div class="list agenda">${list || `<div class="empty">${icon(empty[0])}<h2>${empty[1]}</h2><p>${empty[2]}</p></div>`}</div>`;
 }
 function vToday() {
@@ -259,7 +259,7 @@ function editSheet(wid) {
 function logSheet(id) {
   const l = S.log.find(x => x.id === id), ids = [...new Set([...l.items.map(i => i.ex).filter(Boolean), ...(S.workouts[l.wid] ? buildSteps(l.wid).filter(s => s.ex).map(s => s.ex) : [])])];
   return `${shHead(l.name)}<p class="hint">${new Date(l.date).toLocaleString('de-DE', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}</p>
-  ${l.items.filter(i => i.txt).map(i => `<p>${esc(i.txt)}</p>`).join('')}${logImg(l)}${l.wid === 'R' ? `<button class="soft wide" data-a="laufFix" data-id="${esc(l.id)}">${icon('pencil')}Strecke und Zeit ändern</button>` : ''}<form data-f="log" data-id="${esc(id)}">${ids.filter(k => S.ex[k]?.kind !== 'check').map(k => { const it = l.items.find(i => i.ex === k), n = it?.name || S.ex[k].name; return `<label class="fld row2"><span>${esc(n)}</span><input name="${esc(k)}" inputmode="text" value="${it ? it.vals.join('/') : ''}" placeholder="z. B. 7/5/5/4"></label>`; }).join('')}
+  ${l.items.filter(i => i.txt).map(i => `<p>${esc(i.txt)}</p>`).join('')}${logImg(l)}${l.wid === 'R' || l.img ? `<button type="button" class="soft wide" data-a="laufFix" data-id="${esc(l.id)}">${icon('pencil')}Strecke und Zeit ändern</button>` : ''}<form data-f="log" data-id="${esc(id)}">${ids.filter(k => S.ex[k]?.kind !== 'check').map(k => { const it = l.items.find(i => i.ex === k), n = it?.name || S.ex[k].name; return `<label class="fld row2"><span>${esc(n)}</span><input name="${esc(k)}" inputmode="text" value="${it ? it.vals.join('/') : ''}" placeholder="z. B. 7/5/5/4"></label>`; }).join('')}
   <label class="fld row2"><span>Dauer in Minuten</span><input name="_dur" inputmode="numeric" value="${l.dur ? Math.round(l.dur / 60) : ''}"></label>
   <button class="cta">Speichern</button></form><button class="soft wide" data-a="logDel" data-id="${esc(id)}">${icon('trash-2')}Eintrag löschen</button>`;
 }

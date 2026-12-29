@@ -59,7 +59,7 @@ async function readRun(file) {
     const w = await wait(ocr()); let r = null;
     for (const [size, flip, mode] of [[1100, false, '11'], [1100, 'white', '3'], [1100, false, '3'], [1500, true, '11'], [800, 'white', '11']]) { await wait(w.setParameters({ tessedit_pageseg_mode: mode })); const { data } = await wait(w.recognize(drawn(img, size, true, flip))), n = parseRun(data.text); if (!r || n.sure || (!!n.km + !!n.sec > !!r.km + !!r.sec)) r = { ...n, date: n.date || r?.date || '' }; if (r.sure) break; }
     clearTimeout(stop); if (lauf !== L) return;
-    if (r.km) L.km = kmText(r.km); if (r.sec) L.sec = hms(r.sec); if (r.date) L.date = r.date;
+    if (r.km) L.km = kmText(r.km); if (r.sec) L.sec = hms(r.sec); if (r.date && !L.fix) L.date = r.date;
     L.state = r.km && r.sec ? (r.sure ? 'ok' : 'check') : 'none';
   } catch (e) { L.state = e.message === 'Bild' ? 'bad' : navigator.onLine ? 'none' : 'net'; }
   finally { if (ocrW) ocrW.then(w => w.terminate()).catch(() => {}); ocrW = null; }
@@ -80,13 +80,14 @@ function paintLauf() { if (lauf && sheetFn === laufSheet) sheet(laufSheet); }
 function openLauf() { lauf = { km: '', sec: '', date: ymd(Date.now()), hard: false, img: '', state: '' }; sheet(laufSheet); }
 const RUNW = ['C', 'D', 'E', 'F', 'G', 'I'];
 const allRuns = () => S.log.flatMap(l => l.items.filter(i => i.km).map(i => ({ ...i, date: l.date, id: l.id })));
+const FOTO = 'Lauf mit Foto';
 function saveLauf() {
   const bare = lauf.img && !lauf.km.trim() && !lauf.sec.trim(), v = bare ? { km: 0, sec: 0 } : laufVals(), ed = lauf.edit && S.log.find(l => l.id === lauf.edit); if (!v) return kmIn(lauf.km) > 0 ? laufErr('Es fehlt noch die Zeit, z. B. 28:30', 'l-sec') : laufErr('Es fehlen noch die Kilometer, z. B. 5,2', 'l-km');
   const p = v.sec / v.km; if (!bare && (p < 140 || p > 1500)) return laufErr(`${pace(p)} min pro km kann nicht stimmen. Prüfe Strecke und Zeit.`, 'l-sec');
-  const today = ymd(Date.now()), date = lauf.date && lauf.date <= today ? lauf.date : today, old = allRuns().filter(r => r.id !== lauf.edit), item = bare ? { txt: 'Lauf mit Foto', vals: [], ...(lauf.hard ? { hard: true } : {}) } : { txt: `Lauf ${kmText(v.km)} km in ${hms(v.sec)} (${pace(p)} min/km)`, vals: [], ...v, ...(lauf.hard ? { hard: true } : {}) };
+  const today = ymd(Date.now()), date = lauf.date && lauf.date <= today ? lauf.date : today, old = allRuns().filter(r => r.id !== lauf.edit && r.id !== lauf.into), item = bare ? { txt: FOTO, vals: [], ...(lauf.hard ? { hard: true } : {}) } : { txt: `Lauf ${kmText(v.km)} km in ${hms(v.sec)} (${pace(p)} min/km)`, vals: [], ...v, ...(lauf.hard ? { hard: true } : {}) };
   if (old.some(r => ymd(r.date) === date && r.km === v.km && r.sec === v.sec)) return laufErr('Diesen Lauf hast du schon eingetragen.', 'l-km');
-  const same = !ed && !bare && S.log.find(l => ymd(l.date) === date && RUNW.includes(l.wid) && !l.items.some(i => i.km)); let l = same;
-  if (same) same.items.push(item);
+  const same = !ed && (lauf.into ? S.log.find(l => l.id === lauf.into) : S.log.find(l => ymd(l.date) === date && RUNW.includes(l.wid) && !l.items.some(i => i.km) && !(bare && l.img))); let l = same;
+  if (same) same.items = [...same.items.filter(i => !i.km && i.txt !== FOTO), item];
   else {
     const d = date === today ? new Date() : fromYmd(date); if (date !== today) d.setHours(18);
     if (ed) S.log = S.log.filter(x => x !== ed);
@@ -101,7 +102,7 @@ function saveLauf() {
   }
   if (lauf.img) { l.img = true; putKv('img:' + l.id, lauf.img); }
   save('log'); if (!same && !ed && l.evId) completeEvent(l.evId, logText(l)); updateDays(); closeSheet(); lauf = null;
-  if (same) { histTab = 'log'; go('history'); return toast(`Zu „${same.name}“ dazugeschrieben`); }
+  if (same) { histTab = 'log'; go('history'); fx.win(); sheet(() => logSheet(l.id)); return toast('Lauf gespeichert'); }
   finished = l; go('finish'); fx.win(); confetti();
 }
 // Bilder liegen einzeln im Speicher, damit der Verlauf schnell bleibt
@@ -110,9 +111,16 @@ const getKv = k => new Promise(ok => { try { const r = DB.transaction('kv').obje
 function logImg(l) { if (!l.img) return ''; getKv('img:' + l.id).then(u => { const el = document.getElementById('logimg'); if (el) u ? el.src = u : el.remove(); }); return '<img id="logimg" class="logimg" alt="Screenshot vom Lauf">'; }
 function dropImgs() { try { const st = DB.transaction('kv', 'readwrite').objectStore('kv'), r = st.getAllKeys(); r.onsuccess = () => r.result.forEach(k => { if (String(k).startsWith('img:') && !S.log.some(l => 'img:' + l.id === k)) st.delete(k); }); } catch {} }
 const laufBtn = () => `<div class="lbtn"><label class="soft wide pick">${icon('upload')}Lauf-Foto hochladen<input type="file" accept="image/*" data-c="runPick"></label><button class="nofoto" data-a="lauf">Ohne Foto eintragen</button></div>`;
-function pickRun(f) { openLauf(); readRun(f); }
-function fixLauf(id) { const l = S.log.find(x => x.id === id), i = l.items[0]; openLauf(); Object.assign(lauf, { edit: id, km: i.km ? kmText(i.km) : '', sec: i.sec ? hms(i.sec) : '', date: ymd(l.date), hard: !!i.hard }); const L = lauf; paintLauf(); if (l.img) getKv('img:' + id).then(u => { if (lauf === L && u) { L.img = u; paintLauf(); } }); }
-const laufDone = l => l.wid !== 'R' ? '' : `${logImg(l)}<p class="hint">Wie war der Lauf?</p><div class="chips">${[['Locker', false], ['Hart', true]].map(([n, h]) => `<button data-a="runHard" data-h="${h ? 1 : ''}" aria-pressed="${!!l.items[0].hard === h}">${n}</button>`).join('')}</div><button class="soft wide" data-a="laufFix" data-id="${esc(l.id)}">${icon('pencil')}Werte ändern</button>`;
+function pickRun(f, d) { openLauf(); if (d.d) { lauf.date = d.d; lauf.fix = true; } readRun(f); }
+// Foto-Knopf direkt am Lauf im Kalender
+const runLog = d => S.log.find(l => ymd(l.date) === d && l.img);
+function rowRun(e) {
+  if (e.allDay || e.start > Date.now() || !(['F', 'G', 'I'].includes(ruleFor(e)) || /lauf(?!en lernen)|laufen|joggen/i.test(e.title) && ruleFor(e) !== 'TEST')) return '';
+  const d = ymd(e.start), l = runLog(d);
+  return l ? `<button class="soft" data-a="log" data-id="${esc(l.id)}">${icon('footprints')}Lauf ansehen</button>` : `<label class="soft pick">${icon('upload')}Lauf-Foto hochladen<input type="file" accept="image/*" data-c="runPick" data-d="${d}"></label>`;
+}
+function fixLauf(id) { const l = S.log.find(x => x.id === id), i = l.items.find(x => x.km) || (l.wid === 'R' ? l.items[0] : {}); openLauf(); Object.assign(lauf, { [l.wid === 'R' ? 'edit' : 'into']: id, km: i.km ? kmText(i.km) : '', sec: i.sec ? hms(i.sec) : '', date: ymd(l.date), hard: !!i.hard }); const L = lauf; paintLauf(); if (l.img) getKv('img:' + id).then(u => { if (lauf === L && u) { L.img = u; paintLauf(); } }); }
+const laufDone = l => l.wid !== 'R' ? (RUNW.includes(l.wid) ? laufBtn() : '') : `${logImg(l)}<p class="hint">Wie war der Lauf?</p><div class="chips">${[['Locker', false], ['Hart', true]].map(([n, h]) => `<button data-a="runHard" data-h="${h ? 1 : ''}" aria-pressed="${!!l.items[0].hard === h}">${n}</button>`).join('')}</div><button class="soft wide" data-a="laufFix" data-id="${esc(l.id)}">${icon('pencil')}Werte ändern</button>`;
 function runStats() {
   const R = allRuns(), m = monday(ymd(Date.now())), wk = R.filter(r => ymd(r.date) >= m).reduce((s, r) => s + r.km, 0), f = R.filter(r => r.km >= 3).map(r => r.sec / r.km);
   return `<section class="fm"><h2>Laufen</h2>${R.length ? `<div class="pill p3"><div><b>${kmText(Math.round(wk * 10) / 10)}</b><span>km diese Woche</span></div><div><b>${kmText(Math.max(...R.map(r => r.km)))}</b><span>km am weitesten</span></div><div><b>${f.length ? pace(Math.min(...f)) : '–'}</b><span>bestes Tempo</span></div></div>` : '<p class="hint">Mach einen Screenshot von deinem Lauf und lade ihn hier hoch.</p>'}${laufBtn()}</section>`;

@@ -1,5 +1,5 @@
 // Offline-Speicher. Bei jeder Änderung an der App VERSION hochzählen.
-const VERSION = 'v18';
+const VERSION = 'v19';
 const FILES = ['./', 'css/app.css', 'manifest.webmanifest',
   ...['config', 'icons', 'data', 'store', 'calendar', 'workout', 'guide', 'coach', 'feel', 'form', 'lauf', 'essen', 'views', 'app'].map(f => `js/${f}.js`),
   ...[500, 600, 700, 800].map(w => `fonts/barlow-condensed-latin-${w}-normal.woff2`), ...[400, 500, 600].map(w => `fonts/barlow-latin-${w}-normal.woff2`),

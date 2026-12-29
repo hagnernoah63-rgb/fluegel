@@ -144,7 +144,7 @@ const reSheet = () => { const open = [...dlg().querySelectorAll('details')].map(
 
 const changes = {
   toggle(d, el) { S.set[d.k] = el.checked; save('set'); if (d.k === 'auto') localStorage.removeItem('auto_fail'); if (d.k === 'remind' && el.checked && 'Notification' in window && !DEMO) Notification.requestPermission().then(p => { if (p !== 'granted') toast('Mitteilungen sind im Browser blockiert.'); }).catch(() => {}); if (el.checked) fx.tick(); },
-  runPick(d, el) { const f = el.files[0]; if (f) pickRun(f); el.value = ''; },
+  runPick(d, el) { const f = el.files[0]; if (f) pickRun(f, d); el.value = ''; },
   runImg(d, el) { if (el.files[0]) readRun(el.files[0]); },
   skipTo(d, el) { skipping.to = el.value; paintSkip(); },
   cid(d, el) { S.set.clientId = el.value.trim(); save('set'); prepGoogle(); },
