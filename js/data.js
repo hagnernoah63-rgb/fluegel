@@ -67,10 +67,12 @@ const WORKOUTS = {
     { t: 'time', name: 'Auslaufen', s: 1200, run: true },
     { t: 'circuit', ex: ['nordic', 'copen', 'einbein', 'plank', 'seit'], sets: 3, rest: 60 },
   ] },
+  I: { name: 'Erholungslauf', icon: 'footprints', blocks: [{ t: 'time', name: 'Erholungslauf', s: 1500, run: true }] },
 };
 
 // Erste passende Regel gewinnt. to: Workout-Buchstabe, TEST oder VEREIN
 const RULES = [
+  ['Erholungslauf', 'I'],
   ['Auslaufen + Prävention', 'H'],
   ['Calisthenics Oberkörper + Prävention', 'A'], ['Calisthenics: Beine explosiv + Oberkörper', 'B'],
   ['Sprintblöcke', 'C'], ['Flügel-Intervalle', 'D'], ['Speed + Ball', 'E'], ['Fahrtspiel', 'F'],

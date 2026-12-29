@@ -52,6 +52,15 @@ const acts = {
   del(d) { const e = S.events[d.id]; if (e && !isDone(e) && isWorkout(ruleFor(e))) { skipping = { id: d.id, why: '' }; return sheet(skipSheet); } openId = null; const undo = removeEvent(d.id); render(); vibe(25); toast('Termin gelöscht', () => { undo(); render(); }); },
   skipWhy(d) { skipping.why = d.t; delete skipping.to; document.getElementById('skwhy').value = ''; paintSkip(); },
   skipGo() { const r = doSkip(); closeSheet(); openId = null; render(); vibe(25); if (r) toast(r.text, () => { r.undo(); render(); }); },
+  feel: () => openFeel(), skipFeel: () => openFeel(skipping.why),
+  feelChip(d, el) { const on = !feel.chips.delete(d.t); if (on) feel.chips.add(d.t); el.setAttribute('aria-pressed', on); feel.pick = null; paintFeel(); },
+  feelPick(d) { feel.pick = d.k; paintFeel(); },
+  feelGo(d) {
+    if (d.now && S.active) return toast('Es läuft noch ein Workout. Beende es zuerst.');
+    const r = doFeel(!!d.now); closeSheet(); openId = null; vibe(25);
+    if (d.now) return startWorkout(r.wid, r.id, true);
+    day = ymd(Date.now()); render(); toast(r.msg, () => { r.undo(); render(); });
+  },
   sigTest() { run.go(); say('Los! 1 von 8', 1400); setTimeout(() => { run.rest(); say('Zurücktraben, 20 Sekunden', 1500); }, 3600); },
   add: () => { if (view !== 'today') day = ymd(Date.now()); sheet(addSheet); document.getElementById('add-t').focus(); },
   close: () => { closeSheet(); render(); },
@@ -183,7 +192,10 @@ document.addEventListener('click', e => {
   const el = e.target.closest('[data-a]'); if (el && !el.disabled) acts[el.dataset.a]?.(el.dataset, el);
 });
 document.addEventListener('change', e => { const el = e.target.closest('[data-c]'); if (el) changes[el.dataset.c]?.(el.dataset, el); });
-document.addEventListener('input', e => { if (e.target.id === 'skwhy') { skipping.why = e.target.value; delete skipping.to; paintSkip(); } });
+document.addEventListener('input', e => {
+  if (e.target.id === 'fwhy') { feel.text = e.target.value; feel.pick = null; return paintFeel(); }
+  if (e.target.id === 'ftime') { feel.time = e.target.value; return; }
+  if (e.target.id === 'skwhy') { skipping.why = e.target.value; delete skipping.to; paintSkip(); } });
 document.addEventListener('submit', e => { e.preventDefault(); forms[e.target.dataset.f]?.(new FormData(e.target), e.target.dataset); });
 
 let tx = null, ty;

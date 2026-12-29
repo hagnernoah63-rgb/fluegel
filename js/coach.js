@@ -27,15 +27,16 @@ function factors(day) {
     if (L[-1].field) low({ leg: .67, fast: .67 }, 'Gestern war Mannschaftstraining');
     if (L[-1].power) low({ leg: .67 }, 'Gestern war Krafttraining im Verein');
     if (L[1].field) low({ leg: .67, nord: .67 }, 'Morgen ist Mannschaftstraining');
+    if (S.feel?.date === day) low(S.feel.f, S.feel.label);
     if (week >= 4) low({ fast: .67, up: .75 }, 'Volle Woche mit dem Verein');
   }
-  return { f, why, easy, to, calm: to <= 2 || ago === 1 }; // nur rund ums Spiel nicht steigern
+  return { f, why, easy, to, calm: to <= 2 || ago === 1 || S.feel?.date === day }; // nur rund ums Spiel nicht steigern
 }
 const groupOf = st => st.t !== 'set' ? 'fast' : LEGS.includes(st.ex) ? 'leg' : NORD.includes(st.ex) ? 'nord' : FAST.includes(st.ex) ? 'fast' : UPPER.includes(st.ex) ? 'up' : null;
 const GNAME = { leg: 'Beine', nord: 'Nordics', fast: 'Sprints und Läufe', up: 'Oberkörper' };
 function coachPlan(wid, ev) {
   const base = buildSteps(wid, ev), none = { steps: base, chg: [], why: [] };
-  if (!S.set.coach || wid === 'H') return none; // H ist schon Regeneration
+  if (!S.set.coach || REST.includes(wid)) return none; // ist schon Erholung
   const day = ev ? (ev.allDay ? ev.start : ymd(ev.start)) : ymd(Date.now()), { f, why, easy, to, calm } = factors(day);
   if (!why.length) return none;
   const cut = (n, k) => k === 0 ? 0 : Math.max(1, Math.floor(n * k + .01)), chg = new Map(), used = new Set();
@@ -97,14 +98,15 @@ function coachCard() {
 
 // ---- Workout fällt aus: Grund merken und den Rest der Woche neu ordnen ----
 const REASONS = ['Keine Zeit', 'Einkaufen', 'Müde', 'Schmerzen', 'Krank'];
-const reasonKind = t => /krank|fieber|erkält|grippe|übel|magen/i.test(t) ? 'krank' : /schmerz|verletz|zerr|zieht|gezogen|weh\b|umgeknickt/i.test(t) ? 'weh' : /müde|kaputt|platt|erschöpft|schlapp|muskelkater|schlecht geschlafen/i.test(t) ? 'muede' : 'zeit';
+const reasonKind = t => { const s = sense(t); return s.sick ? 'krank' : s.pain || s.alarm ? 'weh' : s.tired || s.sore ? 'muede' : 'zeit'; };
 const evDay = e => e.allDay ? e.start : ymd(e.start);
 // Worum es im Workout geht. Nordics zählen nur, wenn sonst nichts drin ist.
 function focus(wid) {
+  if (wid === 'I') return ['easy'];
   const st = buildSteps(wid), g = new Set(st.filter(s => s.t !== 'time').map(groupOf)), out = ['fast', 'leg', 'up'].filter(x => g.has(x));
   return out.length ? out : [g.has('nord') ? 'nord' : 'fast'];
 }
-const FNAME = { fast: 'Laufen', leg: 'Beine', up: 'Oberkörper', nord: 'Prävention' };
+const FNAME = { fast: 'Laufen', leg: 'Beine', up: 'Oberkörper', nord: 'Prävention', easy: 'Lockeres Laufen' };
 const ownOn = (d, id) => eventsOn(d).filter(e => e.id !== id && !isDone(e) && isWorkout(ruleFor(e)));
 // Freie Uhrzeit möglichst nah an der ursprünglichen
 function slotOn(d, e) {
@@ -120,7 +122,7 @@ function skipPlan(id, why) {
   if (kind === 'weh') return { kind, opts: [], best: null, text: 'Mit Schmerzen wird nichts nachgeholt. Sag deinem Trainer Bescheid und lass es anschauen, wenn es nicht besser wird.' };
   const span = Array.from({ length: 7 }, (_, i) => addDays(base, i)), free = span.filter(d => d !== day0 && !eventsOn(d).some(x => x.id !== id && (ruleFor(x) || isMatch(x)))), opts = [];
   for (let i = kind === 'muede' ? 2 : 1; i <= 6; i++) {
-    const d = addDays(base, i), own = ownOn(d, id), L = dayLoad(d), fac = factors(d).f, avg = f.reduce((s, g) => s + fac[g], 0) / f.length;
+    const d = addDays(base, i), own = ownOn(d, id), L = dayLoad(d), fac = factors(d).f, avg = f.reduce((s, g) => s + (fac[g] ?? 1), 0) / f.length;
     if (L.match || avg < .6 || own.length > 1 || eventsOn(d).some(x => ruleFor(x) === 'TEST') || own.some(x => focus(ruleFor(x)).some(g => f.includes(g)))) continue;
     const slot = slotOn(d, e); if (!slot) continue;
     const near = [-1, 1].some(n => ownOn(addDays(d, n), id).some(x => focus(ruleFor(x)).some(g => f.includes(g)))), lastFree = free.length <= 1 && free.includes(d);
@@ -138,7 +140,7 @@ function skipBody() {
   const p = skipPlan(skipping.id, skipping.why), to = skipTo(p);
   return `<section class="coach"><h2>${icon('goal')}So plane ich um</h2><p>${esc(p.text)}</p></section>
   ${p.opts.length ? `<label class="fld">Nachholen<select data-c="skipTo"><option value="">Nicht nachholen</option>${p.opts.map(o => `<option value="${o.d}" ${o.d === to ? 'selected' : ''}>${fmtDay(o.d, { weekday: 'long', day: 'numeric', month: 'short' })}${typeof o.start === 'number' ? ', ' + hm(o.start) : ''}${o.d === p.best ? ' (Vorschlag)' : ''}</option>`).join('')}</select></label>` : ''}
-  <button class="cta" data-a="skipGo">${icon(to ? 'arrow-right' : 'trash-2')}${to ? `Auf ${fmtDay(to, { weekday: 'long' })} legen` : 'Aus dem Kalender löschen'}</button>`;
+  <button class="cta" data-a="skipGo">${icon(to ? 'arrow-right' : 'trash-2')}${to ? `Auf ${fmtDay(to, { weekday: 'long' })} legen` : 'Aus dem Kalender löschen'}</button>${evDay(S.events[skipping.id]) === ymd(Date.now()) && !['krank', 'weh'].includes(p.kind) ? `<button class="soft wide" data-a="skipFeel">${icon('footprints')}Lieber heute was Lockeres</button>` : ''}`;
 }
 const skipSheet = () => `${shHead('Fällt aus')}<p class="cwhy">${esc(cleanTitle(S.events[skipping.id]?.title || ''))}</p>
   <div class="chips">${REASONS.map(r => `<button data-a="skipWhy" data-t="${r}" aria-pressed="${skipping.why === r}">${r}</button>`).join('')}</div>

@@ -89,7 +89,7 @@ function vToday() {
     : `<div class="empty">${icon('moon')}<h2>Keine Termine</h2><p>Mit + legst du einen an.</p></div>`;
   return `${topbar(rel)}${syncBar()}${resumeBar()}${evs.length || S.set.connected || S.set.demo ? filterTabs() : ''}
   <nav class="days">${btn('day', 'chevron-left', 'Tag zurück', 'data-n="-1"')}<button class="dlabel" data-a="day" data-n="0">${fmtDay(day)}</button>${btn('day', 'chevron-right', 'Tag vor', 'data-n="1"')}</nav>
-  <div class="cols">${isT && (evs.length || S.set.connected || S.set.demo) ? hero() : ''}
+  ${isT && (S.set.connected || S.set.demo) ? feelBtn() : ''}<div class="cols">${isT && (evs.length || S.set.connected || S.set.demo) ? hero() : ''}
   <section class="list">${evs.length ? `<div class="bar"><span><b>${done.length} von ${evs.length}</b> erledigt</span><i class="track"><i style="width:${pct}%"></i></i></div>
     <ul>${open.map(row).join('')}${done.map(row).join('')}</ul>` : empty}</section></div>`;
 }
