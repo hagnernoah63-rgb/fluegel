@@ -241,18 +241,29 @@ function throwDart(n) {
   if (st.event === 'leg' && st.win === null) toast(`Leg für ${who}.`);
 }
 
+// Jedes Tablet kann sich auf ein Board festlegen. Gilt nur für dieses Gerät.
+const myBoard = () => { const b = edit && store.get('board'); return Number.isInteger(b) && b > 0 && b <= T.boards ? b : 0; };
+function pickBoard() {
+  if (!edit || T.boards < 2) return '';
+  const fix = P.groups.length === T.boards, b = myBoard(), o = [...range(1, T.boards).map(i => [i, `Board ${i}${fix ? `, ${P.groups[i - 1].name}` : ''}`]), [0, 'Alle Boards']];
+  return `<div class="mine"><span>Dieses Tablet zählt:</span><div class="seg" role="group" aria-label="Dieses Tablet zählt">${o.map(([v, t]) => `<button data-mine="${v}" aria-pressed="${v === b}">${t}</button>`).join('')}</div></div>`;
+}
+
 function vPlan() {
-  let h = '';
+  const mineB = myBoard(), here = m => !mineB || m.board === mineB, now = P.now.filter(here);
+  let h = P.over ? '' : `<div class="now">${edit && T.boards > 1 ? `<div class="w" style="padding-top:18px">${pickBoard()}</div>` : ''}`;
   if (P.over && P.champ) h += `<div class="now"><section class="w champ"><h2>Turniersieg</h2><b>${nm(P.champ)}</b><p>Platz 2: ${nm(P.second)}${P.bronze ? `, Platz 3: ${nm(P.bronze)}` : ''}</p></section></div>`;
-  const open = P.groups.map((g, i) => [g, i]).filter(([g]) => g.open);
-  if (open.length) h += `<div class="now"><section class="w"><h2>Stechen nötig</h2><div class="boards">${open.map(([g, i]) => { const tag = edit ? 'button' : 'div'; return `<${tag} class="board" ${edit ? `data-tie="${i}"` : ''}><span class="t"><span>${g.name}</span><span>Gleichstand</span></span><span class="p">${g.open.ids.map(nm).join(', ')}</span><span class="vs">${T.mode === 'gk' ? 'Average fehlt oder ist gleich. ' : ''}Jeder wirft einen Dart aufs Bull, der nächste Dart gewinnt.${edit ? ' Tippen zum Eintragen' : ''}</span></${tag}>`; }).join('')}</div></section></div>`;
-  if (P.now.length) h += `<div class="now"><section class="w"><h2>Jetzt am Board</h2><div class="boards">${P.now.map(m => {
+  const open = P.groups.map((g, i) => [g, i]).filter(([g, i]) => g.open && (!mineB || P.groups.length !== T.boards || i + 1 === mineB));
+  if (open.length) h += `<section class="w"><h2>Stechen nötig</h2><div class="boards">${open.map(([g, i]) => { const tag = edit ? 'button' : 'div'; return `<${tag} class="board" ${edit ? `data-tie="${i}"` : ''}><span class="t"><span>${g.name}</span><span>Gleichstand</span></span><span class="p">${g.open.ids.map(nm).join(', ')}</span><span class="vs">${T.mode === 'gk' ? 'Average fehlt oder ist gleich. ' : ''}Jeder wirft einen Dart aufs Bull, der nächste Dart gewinnt.${edit ? ' Tippen zum Eintragen' : ''}</span></${tag}>`; }).join('')}</div></section>`;
+  if (now.length) h += `<section class="w"><h2>Jetzt am Board</h2><div class="boards">${now.map(m => {
     const tag = edit ? 'button' : 'div';
     const x = liveOf(m), pl = (id, i) => `<span class="p">${nm(id)}${x ? `<b>${x.st.rest[i]}</b>` : ''}</span>`;
     return `<${tag} class="board" ${edit ? `data-m="${m.id}"` : ''}><span class="t"><span>Board ${m.board}</span><span>${esc(m.label)}</span></span>${pl(m.a, 0)}<span class="vs">${x && m.bo > 1 ? `Legs ${x.st.legs.join(' : ')}` : 'gegen'}</span>${pl(m.b, 1)}<span class="vs">${T.start}, ${Plan.need(m.bo) === 1 ? '1 Leg' : `wer zuerst ${Plan.need(m.bo)} Legs hat`}${edit ? x ? '. Tippen zum Weiterzählen' : '. Tippen zum Zählen' : ''}</span></${tag}>`;
-  }).join('')}</div></section></div>`;
-  const f = P.all.filter(m => !only || m.a === only || m.b === only), todo = f.filter(m => !m.res), done = f.filter(m => m.res).reverse();
-  h += `<div class="w"><section><div class="top"><h2>Spielplan</h2><label for="only" class="mut">Nur Spiele von<select id="only"><option value="">allen</option>${T.players.map(p => `<option value="${p.id}" ${p.id === only ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label></div>
+  }).join('')}</div></section>`;
+  else if (!P.over && !open.length) h += `<section class="w"><h2>${mineB ? `Pause an Board ${mineB}` : 'Kurze Pause'}</h2><p>${P.all.some(m => !m.res && here(m)) ? 'Hier geht es weiter, sobald das andere Board fertig ist.' : 'Hier sind alle Spiele gespielt. Weiter geht es am anderen Board.'}</p></section>`;
+  if (!P.over) h += '</div>';
+  const f = P.all.filter(m => here(m)).filter(m => !only || m.a === only || m.b === only), todo = f.filter(m => !m.res), done = f.filter(m => m.res).reverse();
+  h += `<div class="w"><section><div class="top"><h2>Spielplan${mineB ? ` Board ${mineB}` : ''}</h2><label for="only" class="mut">Nur Spiele von<select id="only"><option value="">allen</option>${T.players.map(p => `<option value="${p.id}" ${p.id === only ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label></div>
   <div class="bar"><i style="width:${P.done / P.total * 100}%"></i></div><p class="mut">${P.done} von ${P.total} Spielen fertig</p>
   <div class="cols">${todo.map(matchRow).join('')}</div></section>${done.length ? `<section><h2>Ergebnisse</h2><div class="cols">${done.map(matchRow).join('')}</div></section>` : ''}</div>`;
   return h;
@@ -527,6 +538,7 @@ document.addEventListener('click', e => {
   else if (d.tab) { tab = d.tab; render(); if (scrollY > $('#head').offsetHeight) scrollTo(0, $('#head').offsetHeight); }
   else if (d.m) dMatch(d.m);
   else if (d.tie) dTie(+d.tie);
+  else if (d.mine) { store.set('board', +d.mine); only = ''; render(); }
   else if (d.rank) rank(d.rank);
   else if (d.first) startCount(+d.first);
   else if (d.out) { save('/out', d.out); dMatch($('#who').dataset.id); }

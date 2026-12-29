@@ -25,6 +25,26 @@ const Plan = (() => {
     return rounds;
   }
 
+  // Reihenfolge an einem einzigen Board: möglichst niemand zweimal hintereinander, wer länger wartet zuerst
+  function lineUp(ms) {
+    const best = (left, last, k) => left.map(m => {
+      const w = Math.min(k - (last[m.a] ?? -9), k - (last[m.b] ?? -9));
+      return [m, w === 1 ? -99 : Math.min(w, 4) * 10 - m.round * 4 + (k - (last[m.a] ?? -9) + k - (last[m.b] ?? -9)) / 10];
+    }).sort((x, y) => y[1] - x[1]);
+    let steps = 0;
+    const go = (left, last, k, strict) => {
+      if (!left.length) return [];
+      if (strict && ++steps > 3000) return null;
+      for (const [m, s] of best(left, last, k)) {
+        if (strict && s === -99) return null;
+        const r = go(left.filter(x => x !== m), { ...last, [m.a]: k, [m.b]: k }, k + 1, strict);
+        if (r) return [m, ...r];
+      }
+      return null;
+    };
+    return go(ms, {}, 0, true) || go(ms, {}, 0, false);
+  }
+
   // Setzliste: 1 gegen 8, 4 gegen 5, ... sodass sich 1 und 2 erst im Finale treffen
   function seeds(size) {
     let s = [1];
@@ -106,6 +126,12 @@ const Plan = (() => {
       });
       // Zeitfenster füllen: so viele Spiele wie Boards, niemand doppelt, wer länger wartet zuerst
       const last = {}; let slot = 0;
+      // Genauso viele Boards wie Gruppen: Jede Gruppe bleibt an ihrem Board
+      if (groups.length > 1 && groups.length === t.boards) {
+        const lines = groups.map(g => lineUp(g.matches));
+        for (let i = 0; lines.some(l => l[i]); i++) lines.forEach((l, g) => { if (l[i]) { l[i].board = g + 1; all.push(l[i]); } });
+        pool.length = 0;
+      }
       while (pool.length) {
         const busy = new Set(), pick = [];
         while (pick.length < t.boards) {
@@ -132,7 +158,7 @@ const Plan = (() => {
         g.done = played && !g.open;
         g.duel = null;
         if (g.done && x.duel) {
-          const [a, b] = [...x.duel].sort(), m = settle({ id: `e${i}`, phase: 'e', g: i, a, b, bo: t.boKo, label: `Entscheidung ${L(i)}`, board: duels.length % t.boards + 1 });
+          const [a, b] = [...x.duel].sort(), m = settle({ id: `e${i}`, phase: 'e', g: i, a, b, bo: t.boKo, label: `Entscheidung ${L(i)}`, board: (groups.length === t.boards ? i : duels.length) % t.boards + 1 });
           g.duel = m; duels.push(m); all.push(m);
           g.done = !!m.res;
           if (m.res) { const w = g.rows.find(r => r.id === m.win), l = g.rows.find(r => r.id === m.lose); g.rows[t.advance - 1] = w; g.rows[t.advance] = l; }
