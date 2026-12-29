@@ -8,6 +8,7 @@ const DB = DART_DB.replace(/\/+$/, '');
 
 let code = '', edit = false, T = null, P = null, tab = 'plan', only = '', conn = 'off', missing = false;
 let pend = {}, es = null, sending = false, draft = null;
+let W = null; // Warteraum: Link steht schon, ausgelost ist noch nicht
 let cnt = null, mult = 'S';
 
 /* ---------- Speicher und Live-Abgleich (Firebase REST + EventSource, ohne SDK) ---------- */
@@ -44,7 +45,11 @@ function refresh() {
   let d = raw && JSON.parse(JSON.stringify(raw));
   for (const [p, v] of Object.entries(pend)) d = put(d, p, v);
   T = clean(d); P = T && Plan.build(T);
-  if (T) { missing = false; store.set('t:' + code, d); }
+  const had = W, l = !T && d && d.lobby;
+  W = l ? { names: [...new Set(Object.values(l.n || {}).map(x => String(x).slice(0, 24)))].slice(0, 32), last: l.last ? String(l.last).slice(0, 24) : '' } : null;
+  if (W) draft = { players: W.names };
+  if (had && T) { tab = 'table'; scrollTo(0, 0); } // frisch ausgelost: alle sehen zuerst die Gruppen
+  if (T || W) { missing = false; store.set('t:' + code, d); }
   render();
 }
 
@@ -73,6 +78,7 @@ function connect() {
 
 // Änderungen erst lokal zeigen, dann senden. Ohne Netz bleiben sie in der Warteschlange.
 function save(path, v) {
+  if (path === '') pend = {}; // ersetzt das ganze Turnier, ältere Änderungen sind hinfällig
   pend[path] = v;
   if (!DB) { raw = put(raw, path, v); pend = {}; }
   else store.set('p:' + code, pend);
@@ -105,7 +111,7 @@ function open() {
   }
   const [, c, e] = location.hash.match(/^#([a-z0-9]{10,20})(\.e)?$/) || [];
   if (es) es.close();
-  es = null; raw = T = P = null; pend = {}; missing = false; code = c || ''; tab = 'plan'; only = ''; mult = 'S';
+  es = null; raw = T = P = W = null; pend = {}; missing = false; code = c || ''; tab = 'plan'; only = ''; mult = 'S';
   cnt = code ? store.get('c:' + code) : null;
   $('#dlg').close();
   if (!code) { draft ||= newDraft(); return render(); }
@@ -278,6 +284,7 @@ function render() {
   header();
   const app = $('#app');
   if (!code) return setup();
+  if (W) return edit ? setup() : lobby();
   if (!T) {
     app.innerHTML = `<div class="w"><section><h2>${missing ? 'Turnier nicht gefunden' : 'Turnier wird geladen …'}</h2><p>${missing ? 'Prüfe, ob der Link vollständig ist.' : conn === 'err' ? 'Der Online-Speicher verweigert den Zugriff. Prüfe die Firebase-Regeln.' : 'Falls das länger dauert, prüfe deine Internetverbindung.'}</p><div class="row"><button class="btn" data-do="new">Neues Turnier</button></div></section></div>`;
     return;
@@ -293,7 +300,7 @@ function render() {
   if (!tabs.some(t => t[0] === tab)) tab = 'plan';
   const sx = $('.tree')?.scrollLeft, foc = document.activeElement?.id;
   app.innerHTML = `<nav><div class="w" role="tablist">${tabs.map(([k, n]) => `<button role="tab" id="tab-${k}" aria-selected="${k === tab}" data-tab="${k}">${n}</button>`).join('')}</div></nav>${{ plan: vPlan, table: vTable, tree: vTree }[tab]()}
-  <footer><div class="w">${edit ? '<button class="btn" data-do="names">Namen ändern</button><button class="btn" data-do="redraw">Neu auslosen</button>' : ''}<button class="btn" data-do="new">Neues Turnier</button></div></footer>`;
+  <footer><div class="w">${edit ? '<button class="btn" data-do="names">Namen ändern</button><button class="btn" data-do="redraw">Neu auslosen</button><button class="btn" data-do="reset">Neues Turnier</button>' : ''}</div></footer>`;
   if (sx) $('.tree').scrollLeft = sx;
   if (foc) document.getElementById(foc)?.focus({ preventScroll: true });
 }
@@ -305,14 +312,21 @@ const MIN = 6;
 const newDraft = () => ({ players: store.get('draft')?.players || [] });
 const range = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
 
+function lobby() {
+  document.title = 'Dart-Turnier';
+  $('#app').innerHTML = `<div class="now"><section class="w"><h2>Gleich geht’s los</h2><p>Die Gruppen werden noch ausgelost. Diese Seite aktualisiert sich von selbst.</p></section></div><div class="w"><section><h2>Dabei sind</h2><ol id="plist">${W.names.map(p => `<li><span>${esc(p)}</span></li>`).join('')}</ol></section>${W.last ? `<p class="sum">Letzter Sieger: <b>${esc(W.last)}</b></p>` : ''}</div>`;
+}
+// Spielerliste merken: vor dem ersten Start auf dem Gerät, bei festen Links für alle Tablets
+function keepNames() { if (code) save('/lobby/n', draft.players); else setup(); }
+
 function setup() {
   document.title = 'Dart-Turnier';
   const n = draft.players.length, foc = document.activeElement?.id, typed = $('#pname')?.value || '';
   // Von früheren Turnieren nur den Sieger zeigen. Ein angefangenes bleibt erreichbar, sonst ginge es verloren.
-  const old = (store.get('list') || []).map(x => { const t = clean(store.get('t:' + x.code)); return t && { code: x.code, t, p: Plan.build(t) }; }).filter(Boolean);
+  const old = (code ? [] : store.get('list') || []).map(x => { const t = clean(store.get('t:' + x.code)); return t && { code: x.code, t, p: Plan.build(t) }; }).filter(Boolean);
   const run = old[0] && !old[0].p.over && old[0].p.done + Object.keys(old[0].t.live).length ? old[0] : null;
-  const won = old.find(x => x.p.over && x.p.champ), last = won && won.t.players.find(p => p.id === won.p.champ).name;
-  store.set('draft', draft);
+  const won = old.find(x => x.p.over && x.p.champ), last = code ? W.last : won && won.t.players.find(p => p.id === won.p.champ).name;
+  if (!code) store.set('draft', draft);
   const legs = b => Plan.need(b) === 1 ? '1 Leg' : `wer zuerst ${Plan.need(b)} Legs hat`;
   $('#app').innerHTML = `<div class="w"><form id="f" autocomplete="off"><div>
     ${run ? `<button type="button" class="btn go" data-open="${esc(run.code)}">Laufendes Turnier fortsetzen</button>` : ''}
@@ -351,7 +365,8 @@ const newCode = () => [...crypto.getRandomValues(new Uint8Array(12))].map(b => '
 function start() {
   if ($('#pname').value.trim()) { addNames($('#pname').value); $('#pname').value = ''; }
   if (draft.players.length < MIN) return setup();
-  const c = newCode(), t = { ...MODUS, name: 'Dart-Turnier', players: Plan.shuffle(draft.players).map((name, i) => ({ id: 'p' + i, name })), draw: Date.now() };
+  const c = code || newCode(), t = { ...MODUS, name: 'Dart-Turnier', players: Plan.shuffle(draft.players).map((name, i) => ({ id: 'p' + i, name })), draw: Date.now() };
+  if (code) return save('', t);
   store.set('t:' + c, t); store.set('e:' + c, 1); store.set('draft', null);
   if (DB) store.set('p:' + c, { '': t });
   location.hash = c + '.e'; scrollTo(0, 0);
@@ -419,6 +434,11 @@ const acts = {
     save('/results/' + id, { a, b, pa: m.a, pb: m.b, sa: stat(0), sb: stat(1) }); save('/live/' + id, null);
     scrollTo(0, 0); toast('Ergebnis gespeichert.');
   },
+  reset() { dlg(`<h2>Neues Turnier?</h2><p style="margin-top:10px">Alle Ergebnisse werden gelöscht. Danach könnt ihr die Spielerliste ändern und neu auslosen. Eure Links bleiben gleich.</p><div class="row"><button class="btn" data-do="close">Abbrechen</button><button class="btn main" data-do="doreset">Neues Turnier</button></div>`); },
+  doreset() {
+    const n = T.players.map(p => p.name), w = P.over && P.champ && T.players.find(p => p.id === P.champ).name;
+    $('#dlg').close(); save('', { lobby: { on: 1, n, ...(w ? { last: w } : {}) } }); scrollTo(0, 0);
+  },
   clear() { save('/results/' + $('.duo').dataset.id, null); $('#dlg').close(); },
   savenames() {
     const v = new Map([...document.querySelectorAll('[data-p]')].map(i => [i.dataset.p, i.value.trim()]));
@@ -452,11 +472,11 @@ document.addEventListener('click', e => {
     if (!m || m.a !== x.pa || m.b !== x.pb) return toast('Die Paarung hat sich gerade geändert. Bitte neu eintragen.');
     save('/results/' + x.id, { a, b: c, pa: x.pa, pb: x.pb });
   }
-  else if (d.rm) { draft.players.splice(+d.rm, 1); setup(); }
+  else if (d.rm) { draft.players.splice(+d.rm, 1); keepNames(); }
   else if (d.open) location.hash = d.open;
   else if (d.send) send(d.send);
 });
-document.addEventListener('submit', e => { e.preventDefault(); addNames($('#pname').value); $('#pname').value = ''; setup(); $('#pname').focus(); });
+document.addEventListener('submit', e => { e.preventDefault(); addNames($('#pname').value); $('#pname').value = ''; keepNames(); $('#pname').focus(); });
 document.addEventListener('change', e => { if (e.target.id === 'only') { only = e.target.value; render(); } });
 open();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => { /* z. B. privater Modus */ });

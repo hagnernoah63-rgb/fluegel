@@ -17,6 +17,7 @@ Spiel antippen, wählen wer anfängt, dann jeden Dart eintippen (DOUBLE oder TRI
 Ohne diesen Schritt funktioniert alles, aber der Stand bleibt auf dem Gerät, auf dem das Turnier angelegt wurde.
 
 ## Links
+- Ein Turnier kann vor der Auslosung schon feste Links haben: `{"lobby":{"on":1,"n":["Anna","Ben"]}}` unter `t/CODE` ablegen.
 - `#spieler=Anna,Ben,Chris` öffnet ein neues Turnier mit diesen Namen.
 - `#CODE` zum Zuschauen, `#CODE.e` zum Eintragen.
 - Die Trennung ist nur eine Bedienhilfe, kein echter Schutz: Wer den Code kennt, könnte mit etwas Technikwissen auch schreiben. Ohne Code kommt niemand an ein Turnier heran.
