@@ -110,7 +110,7 @@ function blockText(b) {
   return `${b.sets}× ${b.ex.map(id => S.ex[id]?.name).filter(Boolean).join(' + ')}`;
 }
 function vWorkouts() {
-  return `${topbar('Workouts')}${resumeBar()}<div class="wlist">${Object.entries(S.workouts).map(([id, w]) => {
+  return `${topbar('Workouts')}${resumeBar()}${laufBtn()}<div class="wlist">${Object.entries(S.workouts).map(([id, w]) => {
     const last = S.log.find(l => l.wid === id);
     return `<article class="wk"><span class="wi">${icon(w.icon || 'dumbbell')}</span><div><h2>${esc(w.name)}</h2><p>${w.blocks.map(b => esc(blockText(b))).join(' · ')}</p>
       <button class="look" data-a="exList" data-w="${esc(id)}">${icon('circle-help')}Übungen ansehen</button>
@@ -258,7 +258,7 @@ function editSheet(wid) {
 function logSheet(id) {
   const l = S.log.find(x => x.id === id), ids = [...new Set([...l.items.map(i => i.ex).filter(Boolean), ...(S.workouts[l.wid] ? buildSteps(l.wid).filter(s => s.ex).map(s => s.ex) : [])])];
   return `${shHead(l.name)}<p class="hint">${new Date(l.date).toLocaleString('de-DE', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}</p>
-  ${l.items.filter(i => i.txt).map(i => `<p>${esc(i.txt)}</p>`).join('')}<form data-f="log" data-id="${esc(id)}">${ids.filter(k => S.ex[k]?.kind !== 'check').map(k => { const it = l.items.find(i => i.ex === k), n = it?.name || S.ex[k].name; return `<label class="fld row2"><span>${esc(n)}</span><input name="${esc(k)}" inputmode="text" value="${it ? it.vals.join('/') : ''}" placeholder="z. B. 7/5/5/4"></label>`; }).join('')}
+  ${l.items.filter(i => i.txt).map(i => `<p>${esc(i.txt)}</p>`).join('')}${logImg(l)}<form data-f="log" data-id="${esc(id)}">${ids.filter(k => S.ex[k]?.kind !== 'check').map(k => { const it = l.items.find(i => i.ex === k), n = it?.name || S.ex[k].name; return `<label class="fld row2"><span>${esc(n)}</span><input name="${esc(k)}" inputmode="text" value="${it ? it.vals.join('/') : ''}" placeholder="z. B. 7/5/5/4"></label>`; }).join('')}
   <label class="fld row2"><span>Dauer in Minuten</span><input name="_dur" inputmode="numeric" value="${l.dur ? Math.round(l.dur / 60) : ''}"></label>
   <button class="cta">Speichern</button></form><button class="soft wide" data-a="logDel" data-id="${esc(id)}">${icon('trash-2')}Eintrag löschen</button>`;
 }
@@ -276,6 +276,6 @@ function addSheet() {
   return `${shHead('Neuer Termin')}<form data-f="add"><label class="fld">Titel<input name="t" id="add-t" required autocomplete="off" placeholder="z. B. Lernen IM"></label>
   <label class="fld">Datum<input type="date" name="d" required value="${day}"></label>
   <div class="two"><label class="fld">Uhrzeit<input type="time" name="h" required value="${hm(d)}"></label><label class="fld">Dauer<select name="m">${[15, 30, 45, 60, 90, 120, 180].map(m => `<option value="${m}" ${m === 60 ? 'selected' : ''}>${m} min</option>`).join('')}</select></label></div>
-  <button class="cta">Anlegen</button></form>`;
+  <button class="cta">Anlegen</button></form>${laufBtn()}`;
 }
 const quitSheet = () => `${shHead('Workout beenden?')}<div class="col"><button class="cta" data-a="close">Weiter trainieren</button><button class="soft wide" data-a="quitSave">${icon('check')}Beenden und speichern</button><button class="soft wide danger" data-a="quitDrop">${icon('trash-2')}Verwerfen</button></div>`;

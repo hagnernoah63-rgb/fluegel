@@ -103,6 +103,7 @@ const acts = {
   // Verlauf
   tab: d => { histTab = d.t; render('fade'); },
   log: d => sheet(() => logSheet(d.id)),
+  lauf: () => openLauf(), laufHard(d, el) { lauf.hard = !!d.h; el.parentNode.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b === el)); },
   logDel(d) { const old = S.log; S.log = S.log.filter(l => l.id !== d.id); save('log'); closeSheet(); render(); toast('Eintrag gelöscht', () => { S.log = old; save('log'); render(); }); },
   test(d) { const e = S.events[d.id]; if (e) testType = /sprint|30\s*m/i.test(e.title) ? '30m' : '3km'; sheet(() => testSheet(S.events[d.id])); },
   ttype: d => { testType = d.t; sheet(() => testSheet(S.events[d.id])); },
@@ -135,6 +136,7 @@ const reSheet = () => { const open = [...dlg().querySelectorAll('details')].map(
 
 const changes = {
   toggle(d, el) { S.set[d.k] = el.checked; save('set'); if (d.k === 'auto') localStorage.removeItem('auto_fail'); if (d.k === 'remind' && el.checked && 'Notification' in window && !DEMO) Notification.requestPermission().then(p => { if (p !== 'granted') toast('Mitteilungen sind im Browser blockiert.'); }).catch(() => {}); if (el.checked) fx.tick(); },
+  runImg(d, el) { if (el.files[0]) readRun(el.files[0]); },
   skipTo(d, el) { skipping.to = el.value; paintSkip(); },
   cid(d, el) { S.set.clientId = el.value.trim(); save('set'); prepGoogle(); },
   ruleQ(d, el) { S.rules[d.i].q = el.value.trim(); save('rules'); }, ruleT(d, el) { S.rules[d.i].to = el.value; save('rules'); },
@@ -152,6 +154,7 @@ const changes = {
   async file(d, el) { try { importJSON(await el.files[0].text()); updateDays(); render(); toast('Daten importiert'); } catch (e) { toast(e instanceof SyntaxError ? 'Die Datei ist beschädigt.' : e.message); } el.value = ''; },
 };
 const forms = {
+  lauf: () => saveLauf(),
   add(f) {
     const [h, m] = f.get('h').split(':').map(Number), s = fromYmd(f.get('d')); s.setHours(h, m); const id = newId();
     change({ op: 'create', id, remind: S.set.remind, ev: { id, title: f.get('t').trim(), loc: '', desc: '', allDay: false, start: s.getTime(), end: addMin(s.getTime(), +f.get('m')) } });
@@ -194,6 +197,7 @@ document.addEventListener('click', e => {
 });
 document.addEventListener('change', e => { const el = e.target.closest('[data-c]'); if (el) changes[el.dataset.c]?.(el.dataset, el); });
 document.addEventListener('input', e => {
+  if (/^l-/.test(e.target.id) && lauf) { lauf[e.target.id.slice(2)] = e.target.value; const p = document.getElementById('lpace'); if (p) p.textContent = paceLine(); return; }
   if (e.target.id === 'fwhy') { feel.text = e.target.value; feel.pick = null; return paintFeel(); }
   if (e.target.id === 'ftime') { feel.time = e.target.value; return; }
   if (e.target.id === 'skwhy') { skipping.why = e.target.value; delete skipping.to; paintSkip(); } });
@@ -231,7 +235,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) retur
 addEventListener('online', () => { prepGoogle(); sync(); autoRenew(); }); addEventListener('offline', paintSync);
 
 (async () => {
-  await loadAll(); S.queue.forEach(q => delete q.busy);
+  await loadAll(); dropImgs(); S.queue.forEach(q => delete q.busy);
   if (DEMO && !Object.values(S.events).some(e => !e.allDay && ymd(e.start) === ymd(Date.now()))) startDemo();
   updateDays();
   if (S.active) { view = 'run'; keepAwake(true); }

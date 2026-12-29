@@ -1,0 +1,102 @@
+// Lauf aus einem Screenshot (z. B. Adidas Running) eintragen. Texterkennung läuft komplett auf dem Gerät.
+let lauf = null; // { km, sec, date, hard, img, state, url }
+const pace = s => `${Math.floor(Math.round(s) / 60)}:${pad(Math.round(s) % 60)}`;
+const hms = s => s >= 3600 ? `${Math.floor(s / 3600)}:${pad(Math.floor(s % 3600 / 60))}:${pad(s % 60)}` : mmss(s);
+const kmText = k => k.toLocaleString('de-DE', { maximumFractionDigits: 2 });
+const toSec = t => { const p = String(t).trim().split(':').map(Number); return p.length > 1 && p.length < 4 && p.every(n => n >= 0) && p.slice(1).every(n => n < 60) ? p.reduce((a, b) => a * 60 + b, 0) : NaN; };
+// Zahlen finden, die zusammenpassen: Strecke × Tempo = Zeit. So ist egal, wie die App aufgebaut ist.
+function parseRun(text) {
+  const t = text.replace(/[|]/g, ' ').replace(/(\d)\s*([:.,])\s*(?=\d)/g, '$1$2'), kms = [], times = [];
+  for (const m of t.matchAll(/(?<![\d:.,])(\d{1,2})[.,](\d{1,2})(?![\d:.,]*\d)\s*(k\s?m(?!\s*\/?\s*h))?/gi)) { const v = +`${m[1]}.${m[2]}`; if (v >= .3 && v < 60) kms.push({ v, unit: !!m[3] }); }
+  for (const m of t.matchAll(/(?<![\d:.,])(\d{1,2}:\d{2}(?::\d{2})?)(?![\d:])/g)) { const s = toSec(m[1]); if (s) times.push({ s, long: m[1].split(':').length === 3 }); }
+  let best = null;
+  for (const k of kms) for (const d of times) for (const p of times) {
+    if (p === d || p.long && p.s > 900 || p.s < 150 || p.s > 900 || d.s <= p.s && k.v > 1.02) continue;
+    const off = Math.abs(k.v * p.s - d.s) / d.s; if (off < .025 && (!best || off - (k.unit ? .01 : 0) < best.off)) best = { km: k.v, sec: d.s, off: off - (k.unit ? .01 : 0), sure: true };
+  }
+  if (!best) { // Notlösung: Zahl mit „km“ und passende Zeit
+    const k = kms.find(x => x.unit) || (kms.length === 1 ? kms[0] : null), d = k && times.filter(x => x.s / k.v >= 150 && x.s / k.v <= 900).sort((a, b) => b.long - a.long || b.s - a.s)[0];
+    best = { km: k?.v || 0, sec: d?.s || 0, sure: false };
+  }
+  const MON = ['jan', 'feb', 'mär|mar|mrz', 'apr', 'mai|may', 'jun', 'jul', 'aug', 'sep', 'okt|oct', 'nov', 'dez|dec']; let date = '';
+  let m = t.match(/(?<!\d)([0-3]?\d)\.\s?([01]?\d)\.\s?(20\d\d|\d\d)(?!\d)/); if (m) date = `${m[3].length === 2 ? '20' + m[3] : m[3]}-${pad(m[2])}-${pad(m[1])}`;
+  else if (m = t.match(/(?<!\d)([0-3]?\d)\.?\s+(jan|feb|m[äa]r|mrz|apr|mai|may|jun|jul|aug|sep|okt|oct|nov|dez|dec)[a-zä]*\.?\s*(20\d\d)?/i)) {
+    const i = MON.findIndex(x => new RegExp(x, 'i').test(m[2])), y = new Date().getFullYear(); date = `${m[3] || y}-${pad(i + 1)}-${pad(m[1])}`; if (!m[3] && date > ymd(Date.now())) date = `${y - 1}${date.slice(4)}`;
+  } else if (/gestern|yesterday/i.test(t)) date = addDays(ymd(Date.now()), -1);
+  if (date && (isNaN(fromYmd(date)) || ymd(fromYmd(date)) !== date || date > ymd(Date.now()))) date = '';
+  return { km: best.km, sec: best.sec, sure: best.sure, date };
+}
+const loadImg = f => new Promise((ok, no) => { const i = new Image(), u = URL.createObjectURL(f); i.onload = () => { URL.revokeObjectURL(u); ok(i); }; i.onerror = () => { URL.revokeObjectURL(u); no(new Error('Bild')); }; i.src = u; });
+function drawn(img, w, gray, flip) {
+  const c = document.createElement('canvas'), k = Math.min(gray ? 2 : 1, w / img.naturalWidth), x = c.getContext('2d', { willReadFrequently: gray }); c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k); x.drawImage(img, 0, 0, c.width, c.height);
+  if (!gray) return c;
+  const d = x.getImageData(0, 0, c.width, c.height), p = d.data; let s = 0; for (let i = 0; i < p.length; i += 4) { const g = Math.max(p[i], p[i + 1], p[i + 2]) * .5 + (p[i] * .3 + p[i + 1] * .59 + p[i + 2] * .11) * .5; p[i] = g; s += g; }
+  const inv = (s / (p.length / 4) < 128) !== flip; for (let i = 0; i < p.length; i += 4) { const g = inv ? 255 - p[i] : p[i]; p[i] = p[i + 1] = p[i + 2] = Math.max(0, Math.min(255, (g - 128) * 1.5 + 128)); }
+  x.putImageData(d, 0, 0); return c;
+}
+let ocrW = null;
+async function ocr() {
+  if (!window.Tesseract) await new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'ocr/tesseract.min.js'; s.onload = ok; s.onerror = () => { s.remove(); no(new Error('Netz')); }; document.head.append(s); });
+  const base = new URL('ocr/', location.href).href.replace(/\/$/, '');
+  return ocrW ||= Tesseract.createWorker('eng', 1, { workerPath: base + '/worker.min.js', corePath: base, langPath: base, cacheMethod: 'none', errorHandler: () => {} }).then(async w => { await w.setParameters({ tessedit_pageseg_mode: '11' }); return w; }).catch(e => { ocrW = null; throw e; });
+}
+async function readRun(file) {
+  const L = lauf; L.state = 'read'; paintLauf();
+  try {
+    const img = await loadImg(file); L.img = drawn(img, 720).toDataURL('image/jpeg', .72); paintLauf();
+    const w = await ocr(); let r = null;
+    for (const [size, flip] of [[1100, false], [1500, true]]) { const { data } = await w.recognize(drawn(img, size, true, flip)), n = parseRun(data.text); if (!r || n.sure || (n.km && !r.km)) r = { ...n, date: n.date || r?.date || '' }; if (r.sure) break; }
+    if (lauf !== L) return;
+    if (r.km) L.km = kmText(r.km); if (r.sec) L.sec = hms(r.sec); if (r.date) L.date = r.date;
+    L.state = r.km && r.sec ? (r.sure ? 'ok' : 'check') : 'none';
+  } catch (e) { L.state = e.message === 'Bild' ? 'bad' : navigator.onLine ? 'none' : 'net'; }
+  finally { if (ocrW) ocrW.then(w => w.terminate()).catch(() => {}); ocrW = null; }
+  if (lauf === L) paintLauf();
+}
+const LSTATE = { read: 'Ich lese deinen Screenshot … Beim ersten Mal dauert es etwas länger.', ok: 'Gelesen! Schau kurz, ob alles stimmt.', check: 'Ich bin mir nicht ganz sicher. Bitte prüfe Strecke und Zeit.', none: 'Das konnte ich nicht lesen. Trag Strecke und Zeit bitte selbst ein.', bad: 'Das Bild lässt sich nicht öffnen. Nimm am besten einen Screenshot.', net: 'Für das erste Lesen brauchst du Internet. Du kannst die Werte auch selbst eintragen.' };
+const laufVals = () => { const km = +String(lauf.km).replace(',', '.'), sec = toSec(lauf.sec); return km > 0 && km < 100 && sec > 0 ? { km, sec } : null; };
+const paceLine = () => { const v = laufVals(); return v ? `Tempo: ${pace(v.sec / v.km)} min/km` : 'Zeit so eintragen: 28:30 oder 1:02:30'; };
+const laufSheet = () => `${shHead('Lauf eintragen')}<label class="cta pick ${lauf.state === 'read' ? 'busy' : ''}">${icon('upload')}${lauf.img ? 'Anderes Bild wählen' : 'Screenshot auswählen'}<input type="file" accept="image/*" data-c="runImg" ${lauf.state === 'read' ? 'disabled' : ''}></label>
+  ${lauf.state ? `<p class="lst ${lauf.state}" role="status">${LSTATE[lauf.state]}</p>` : '<p class="hint">Am besten die Übersicht deines Laufs, auf der Strecke, Zeit und Tempo stehen. Das Bild bleibt auf deinem Handy.</p>'}
+  <form data-f="lauf"><div class="two ${lauf.img ? 'three' : ''}">${lauf.img ? `<img class="limg" src="${lauf.img}" alt="Dein Screenshot">` : ''}<label class="fld">Kilometer<input id="l-km" inputmode="decimal" autocomplete="off" placeholder="5,2" value="${esc(lauf.km)}"></label><label class="fld">Zeit<input id="l-sec" inputmode="text" autocomplete="off" placeholder="28:30" value="${esc(lauf.sec)}"></label></div>
+  <p class="hint" id="lpace">${paceLine()}</p>
+  <label class="fld">Datum<input type="date" id="l-date" max="${ymd(Date.now())}" value="${lauf.date}"></label>
+  <div class="chips">${[['Locker', false], ['Hart', true]].map(([n, h]) => `<button type="button" data-a="laufHard" data-h="${h ? 1 : ''}" aria-pressed="${lauf.hard === h}">${n}</button>`).join('')}</div>
+  <button class="cta" ${lauf.state === 'read' ? 'disabled' : ''}>${icon('check')}Speichern</button></form>`;
+function paintLauf() { if (lauf && sheetFn === laufSheet) sheet(laufSheet); }
+function openLauf() { lauf = { km: '', sec: '', date: ymd(Date.now()), hard: false, img: '', state: '' }; sheet(laufSheet); }
+const RUNW = ['C', 'D', 'E', 'F', 'G', 'I'];
+const allRuns = () => S.log.flatMap(l => l.items.filter(i => i.km).map(i => ({ ...i, date: l.date, id: l.id })));
+function saveLauf() {
+  const v = laufVals(); if (!v) return toast('Bitte Kilometer und Zeit eintragen, z. B. 5,2 und 28:30');
+  const p = v.sec / v.km; if (p < 140 || p > 1200) return toast(`${pace(p)} min/km kann nicht stimmen. Prüfe Strecke und Zeit.`);
+  const today = ymd(Date.now()), date = lauf.date && lauf.date <= today ? lauf.date : today, old = allRuns(), item = { txt: `Lauf ${kmText(v.km)} km in ${hms(v.sec)} (${pace(p)} min/km)`, vals: [], ...v, ...(lauf.hard ? { hard: true } : {}) };
+  if (old.some(r => ymd(r.date) === date && r.km === v.km && r.sec === v.sec)) return toast('Diesen Lauf hast du schon eingetragen.');
+  const same = S.log.find(l => ymd(l.date) === date && RUNW.includes(l.wid) && !l.items.some(i => i.km)); let l = same;
+  if (same) same.items.push(item);
+  else {
+    const d = date === today ? new Date() : fromYmd(date); if (date !== today) d.setHours(18);
+    l = { id: newId(), date: d.getTime(), dur: v.sec, wid: 'R', name: lauf.hard ? 'Harter Lauf' : 'Lauf', items: [item], prs: [], evId: null };
+    if (old.length) {
+      const far = Math.max(...old.map(r => r.km)), fast = Math.min(...old.filter(r => r.km >= 3).map(r => r.sec / r.km));
+      if (v.km > far) l.prs.push({ name: 'Weitester Lauf', v: kmText(v.km), old: kmText(far), u: 'km' });
+      if (v.km >= 3 && p < fast && fast < Infinity) l.prs.push({ name: 'Schnellstes Tempo', v: pace(p), old: pace(fast), u: 'min/km' });
+    }
+    const e = eventsOn(date).find(e => !isDone(e) && ['F', 'G', 'I'].includes(ruleFor(e))); if (e) { l.evId = e.id; }
+    S.log.push(l); S.log.sort((a, b) => b.date - a.date);
+  }
+  if (lauf.img) { l.img = true; putKv('img:' + l.id, lauf.img); }
+  save('log'); if (!same && l.evId) completeEvent(l.evId, logText(l)); updateDays(); closeSheet(); lauf = null;
+  if (same) { histTab = 'log'; go('history'); return toast(`Zu „${same.name}“ dazugeschrieben`); }
+  finished = l; go('finish'); fx.win(); confetti();
+}
+// Bilder liegen einzeln im Speicher, damit der Verlauf schnell bleibt
+const putKv = (k, v) => { try { const t = DB.transaction('kv', 'readwrite'); v == null ? t.objectStore('kv').delete(k) : t.objectStore('kv').put(v, k); t.onabort = () => toast('Das Bild passt nicht mehr in den Speicher.'); } catch {} };
+const getKv = k => new Promise(ok => { try { const r = DB.transaction('kv').objectStore('kv').get(k); r.onsuccess = () => ok(r.result); r.onerror = () => ok(null); } catch { ok(null); } });
+function logImg(l) { if (!l.img) return ''; getKv('img:' + l.id).then(u => { const el = document.getElementById('logimg'); if (el) u ? el.src = u : el.remove(); }); return '<img id="logimg" class="logimg" alt="Screenshot vom Lauf">'; }
+function dropImgs() { try { const st = DB.transaction('kv', 'readwrite').objectStore('kv'), r = st.getAllKeys(); r.onsuccess = () => r.result.forEach(k => { if (String(k).startsWith('img:') && !S.log.some(l => 'img:' + l.id === k)) st.delete(k); }); } catch {} }
+const laufBtn = () => `<button class="soft wide" data-a="lauf">${icon('footprints')}Lauf eintragen</button>`;
+function runStats() {
+  const R = allRuns(), m = monday(ymd(Date.now())), wk = R.filter(r => ymd(r.date) >= m).reduce((s, r) => s + r.km, 0), f = R.filter(r => r.km >= 3).map(r => r.sec / r.km);
+  return `<section class="fm"><h2>Laufen</h2>${R.length ? `<div class="pill p3"><div><b>${kmText(Math.round(wk * 10) / 10)}</b><span>km diese Woche</span></div><div><b>${kmText(Math.max(...R.map(r => r.km)))}</b><span>km am weitesten</span></div><div><b>${f.length ? pace(Math.min(...f)) : '–'}</b><span>bestes Tempo</span></div></div>` : '<p class="hint">Mach einen Screenshot von deinem Lauf und lade ihn hier hoch.</p>'}${laufBtn()}</section>`;
+}

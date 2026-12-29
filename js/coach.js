@@ -19,7 +19,7 @@ function trainedOn(d) {
     if (ymd(l.date) !== d) continue;
     const n = {}, ints = (S.workouts[l.wid]?.blocks || []).filter(b => b.t === 'int').map(b => b.name);
     for (const it of l.items) {
-      const k = it.ex && it.ex !== 'steig' ? groupOf({ t: 'set', ex: it.ex }) : it.txt && ints.some(x => it.txt.startsWith(x)) ? 'fast' : null;
+      const k = it.ex && it.ex !== 'steig' ? groupOf({ t: 'set', ex: it.ex }) : it.hard || (it.txt && ints.some(x => it.txt.startsWith(x))) ? 'fast' : null;
       if (k) n[k] = (n[k] || 0) + (it.ex ? it.vals.length : 3);
     }
     for (const k of ['fast', 'leg', 'up']) if (n[k] >= 3 || (l.partial && n[k])) g.add(k);
