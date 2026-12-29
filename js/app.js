@@ -49,7 +49,10 @@ const acts = {
     change({ op: 'move', id: d.id, allDay: e.allDay, start: sh(e.start), end: sh(e.end) }); openId = null; render();
     toast('Auf morgen verschoben', () => { change({ op: 'move', id: d.id, allDay: e.allDay, ...o }); render(); });
   },
-  del(d) { openId = null; const undo = removeEvent(d.id); render(); vibe(25); toast('Termin gelöscht', () => { undo(); render(); }); },
+  del(d) { const e = S.events[d.id]; if (e && !isDone(e) && isWorkout(ruleFor(e))) { skipping = { id: d.id, why: '' }; return sheet(skipSheet); } openId = null; const undo = removeEvent(d.id); render(); vibe(25); toast('Termin gelöscht', () => { undo(); render(); }); },
+  skipWhy(d) { skipping.why = d.t; delete skipping.to; document.getElementById('skwhy').value = ''; paintSkip(); },
+  skipGo() { const r = doSkip(); closeSheet(); openId = null; render(); vibe(25); if (r) toast(r.text, () => { r.undo(); render(); }); },
+  sigTest() { run.go(); say('Los! 1 von 8', 1400); setTimeout(() => { run.rest(); say('Zurücktraben, 20 Sekunden', 1500); }, 3600); },
   add: () => { if (view !== 'today') day = ymd(Date.now()); sheet(addSheet); document.getElementById('add-t').focus(); },
   close: () => { closeSheet(); render(); },
   start(d) { if (S.active) { sheet(() => `${shHead('Es läuft noch ein Workout')}<div class="col"><button class="cta" data-a="resume">Weiter: ${esc(S.active.name)}</button><button class="soft wide danger" data-a="restart" data-w="${esc(d.w)}" data-id="${esc(d.id || '')}">Verwerfen und neu starten</button></div>`); return; } acts.begin(d); },
@@ -66,10 +69,10 @@ const acts = {
   val(d) { const A = S.active; A.val = Math.max(0, A.val + +d.n); const o = document.getElementById('val'); o.textContent = A.val; o.closest('.cnt').classList.toggle('hit', A.val >= (A.steps[A.i].goal ?? Infinity)); if (!calm.matches) o.animate([{ transform: `translateY(${d.n > 0 ? 14 : -14}px)`, opacity: .4 }, { transform: 'none', opacity: 1 }], 140); vibe(10); save('active'); },
   setDone() { const A = S.active, st = A.steps[A.i]; fx.tick(); stepDone({ ex: st.ex, v: S.ex[st.ex].kind === 'check' ? 1 : A.val }); },
   hold() { const st = S.active.steps[S.active.i]; startTimer('work', holdPhases(S.ex[st.ex], st.goal || S.ex[st.ex].s)); vibe(25); render(); },
-  runStart() { const st = S.active.steps[S.active.i]; startTimer('work', st.t === 'int' ? intPhases(st) : [{ l: st.name, s: st.s, k: 'work' }]); vibe(25); render(); },
+  runStart() { const st = S.active.steps[S.active.i]; startTimer('work', st.t === 'int' ? intPhases(st) : [{ l: st.name, s: st.s, k: 'work' }]); vibe(25); render(); say(st.t === 'int' ? 'Mach dich bereit' : `${st.name}, ${spoken(st.s)}`); },
   cfg(d) { const st = S.active.steps[S.active.i], min = { rest: 0, setRest: 0, s: 60 }[d.k] ?? 1; st[d.k] = Math.max(min, st[d.k] + +d.n); save('active'); render(); },
   tadd(d) { const T = S.active.timer; T.end += d.n * 1000; T.ph[T.i].s = Math.max(1, T.ph[T.i].s + +d.n); lastSec = null; save('active'); tickTimer(); paintTimer(); },
-  tpause() { const T = S.active.timer; if (T.left == null) T.left = T.end - Date.now(); else { T.end = Date.now() + T.left; T.left = null; } save('active'); render(); },
+  tpause() { hush(); const T = S.active.timer; if (T.left == null) T.left = T.end - Date.now(); else { T.end = Date.now() + T.left; T.left = null; } save('active'); render(); },
   tdone: () => timerFinishEarly(),
   back: () => stepBack(),
   skip() { const A = S.active; if (A.timer?.what === 'rest') return timerFinishEarly(); stepDone({ skip: true }); },
@@ -122,6 +125,7 @@ const reSheet = () => { const open = [...dlg().querySelectorAll('details')].map(
 
 const changes = {
   toggle(d, el) { S.set[d.k] = el.checked; save('set'); if (d.k === 'auto') localStorage.removeItem('auto_fail'); if (d.k === 'remind' && el.checked && 'Notification' in window && !DEMO) Notification.requestPermission().then(p => { if (p !== 'granted') toast('Mitteilungen sind im Browser blockiert.'); }).catch(() => {}); if (el.checked) fx.tick(); },
+  skipTo(d, el) { skipping.to = el.value; paintSkip(); },
   cid(d, el) { S.set.clientId = el.value.trim(); save('set'); prepGoogle(); },
   ruleQ(d, el) { S.rules[d.i].q = el.value.trim(); save('rules'); }, ruleT(d, el) { S.rules[d.i].to = el.value; save('rules'); },
   text(d, el) { const p = d.p.split('.'), k = p.pop(); if (el.value.trim()) at(p.join('.'))[k] = el.value.trim(); save('ex', 'workouts'); },
@@ -179,6 +183,7 @@ document.addEventListener('click', e => {
   const el = e.target.closest('[data-a]'); if (el && !el.disabled) acts[el.dataset.a]?.(el.dataset, el);
 });
 document.addEventListener('change', e => { const el = e.target.closest('[data-c]'); if (el) changes[el.dataset.c]?.(el.dataset, el); });
+document.addEventListener('input', e => { if (e.target.id === 'skwhy') { skipping.why = e.target.value; delete skipping.to; paintSkip(); } });
 document.addEventListener('submit', e => { e.preventDefault(); forms[e.target.dataset.f]?.(new FormData(e.target), e.target.dataset); });
 
 let tx = null, ty;
@@ -209,7 +214,7 @@ setInterval(() => {
     if ('Notification' in window && Notification.permission === 'granted') navigator.serviceWorker?.ready.then(r => r.showNotification(msg, { body: [hm(e.start), e.loc].filter(Boolean).join(' · '), icon: 'icons/icon-192.png', tag: e.id })).catch(() => {});
   }
 }, 1000);
-document.addEventListener('visibilitychange', () => { if (document.hidden) return; if (S.active && view === 'run') keepAwake(true); sync(); autoRenew(); if (view === 'today' && !sheetOpen()) render(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) return; if (S.active && view === 'run') keepAwake(true); if (audio && audio.state !== 'running') audio.resume().catch(() => {}); sync(); autoRenew(); if (view === 'today' && !sheetOpen()) render(); });
 addEventListener('online', () => { prepGoogle(); sync(); autoRenew(); }); addEventListener('offline', paintSync);
 
 (async () => {

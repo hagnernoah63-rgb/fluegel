@@ -1,9 +1,9 @@
 // Lokaler Speicher (IndexedDB). S ist der komplette App-Zustand im Arbeitsspeicher.
-const KEYS = ['set', 'ex', 'workouts', 'rules', 'events', 'queue', 'log', 'tests', 'days', 'active', 'arch'];
+const KEYS = ['set', 'ex', 'workouts', 'rules', 'events', 'queue', 'log', 'tests', 'days', 'active', 'arch', 'skips'];
 const copy = o => JSON.parse(JSON.stringify(o));
 const fresh = () => ({
-  set: { clientId: CONFIG.clientId, sound: true, vibe: true, remind: false, auto: true, goals: true, purge: true, coach: true, ver: 0, hint: '', token: null, synced: 0, connected: false, demo: false },
-  ex: copy(EXERCISES), workouts: copy(WORKOUTS), rules: copy(RULES), events: {}, queue: [], log: copy(START_LOG), tests: [], days: {}, active: null, arch: {}, // arch: erledigte Termine, die im Kalender gelöscht sind
+  set: { clientId: CONFIG.clientId, sound: true, voice: true, vibe: true, remind: false, auto: true, goals: true, purge: true, coach: true, ver: 0, hint: '', token: null, synced: 0, connected: false, demo: false },
+  ex: copy(EXERCISES), workouts: copy(WORKOUTS), rules: copy(RULES), events: {}, queue: [], log: copy(START_LOG), tests: [], days: {}, active: null, skips: [], arch: {}, // arch: erledigte Termine, die im Kalender gelöscht sind
 });
 let S = fresh(), DB = null;
 
@@ -49,8 +49,8 @@ function importJSON(txt) {
   const d = JSON.parse(txt);
   if (d.app !== 'fluegel' || !Array.isArray(d.log) || !d.ex || !d.workouts || !Array.isArray(d.rules)) throw new Error('Das ist keine Sicherung aus dieser App.');
   // Kalenderdaten bleiben die von diesem Gerät, sie kommen ohnehin von Google
-  for (const k of ['ex', 'workouts', 'rules', 'log', 'tests', 'days', 'arch']) if (d[k]) S[k] = d[k];
-  for (const k of ['sound', 'vibe', 'remind']) if (k in (d.set || {})) S.set[k] = d.set[k];
+  for (const k of ['ex', 'workouts', 'rules', 'log', 'tests', 'days', 'arch', 'skips']) if (d[k]) S[k] = d[k];
+  for (const k of ['sound', 'voice', 'vibe', 'remind']) if (k in (d.set || {})) S.set[k] = d.set[k];
   if (d.set?.clientId) S.set.clientId = d.set.clientId;
   S.workouts.H ||= copy(WORKOUTS.H); if (!S.rules.some(r => r.to === 'H')) S.rules.unshift(copy(RULES[0]));
   save(...KEYS);
@@ -88,9 +88,11 @@ function plainText(h) {
   return d.body.textContent.trim();
 }
 // "14.01. → 4/3" oder "27.01. → 3 + 10× 15/15" für das Datum des Termins
-function planFor(e) {
+function planFor(e, at) {
   if (!e || e.allDay) return null;
-  const d = new Date(e.start), key = `${pad(d.getDate())}\\.${pad(d.getMonth() + 1)}\\.`;
+  const from = S.skips.find(s => s.id === e.id)?.from; // verschoben: es gilt weiter der Plan vom ursprünglichen Tag
+  if (!at && from) return planFor(e, from);
+  const d = new Date(at || e.start), key = `${pad(d.getDate())}\\.${pad(d.getMonth() + 1)}\\.`;
   const m = plainText(e.desc || '').match(new RegExp(key + '\\s*(?:→|->|:)\\s*(\\d+)(?:\\s*/\\s*(\\d+))?([^|\\n]*)'));
   return m ? { nums: [+m[1], m[2] ? +m[2] : null], extra: /15\s*\/\s*15/.test(m[3]) } : null;
 }
