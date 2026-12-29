@@ -5,6 +5,9 @@ Turnierplan ab 6 Spielern: zwei ausgeloste Gruppen, Halbfinale über Kreuz, Spie
 ## Punkte zählen
 Spiel antippen, wählen wer anfängt, dann jeden Dart eintippen (DOUBLE oder TRIPLE vor der Zahl). Nach dem letzten Leg wird das Ergebnis übernommen. Logik: `x01.js`.
 
+## Ohne Netz
+`sw.js` speichert die Seite beim ersten Öffnen. Danach startet sie auch offline; Ergebnisse werden nachgeschickt. Neue Dateien müssen in `index.html` mit `?v=` eingebunden sein, sonst fehlen sie offline.
+
 ## Live auf mehreren Handys einrichten (einmalig, kostenlos)
 1. https://console.firebase.google.com öffnen → **Projekt erstellen** (Analytics kann aus bleiben).
 2. Im Menü **Realtime Database** → **Datenbank erstellen** → Standort Belgien → **im gesperrten Modus** starten.

@@ -5,7 +5,7 @@ const FILES = ['./', 'css/app.css', 'manifest.webmanifest',
   ...[500, 600, 700, 800].map(w => `fonts/barlow-condensed-latin-${w}-normal.woff2`), ...[400, 500, 600].map(w => `fonts/barlow-latin-${w}-normal.woff2`),
   ...[180, 192, 512].map(s => `icons/icon-${s}.png`)];
 self.addEventListener('install', e => e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())));
-self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x !== VERSION).map(x => caches.delete(x)))).then(() => self.clients.claim())));
+self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => /^v\d+$/.test(x) && x !== VERSION).map(x => caches.delete(x)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return;
   if (new URL(e.request.url).pathname.includes('/dart/')) return; // eigene Seite, immer aus dem Netz

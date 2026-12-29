@@ -107,3 +107,4 @@ footer{padding-block:34px 44px}footer .w{display:flex;flex-wrap:wrap;gap:8px}
 body:has(.count) #toast{bottom:auto;top:10px}
 @media(max-width:374px){.pl .v>div{grid-template-columns:repeat(3,36px)}.pl .r b{font-size:46px}}
 .wd{color:var(--lite)!important}.k .wd{display:block;padding:5px 12px 7px;border-top:1px solid var(--bg)}
+.ctop .spk{margin-left:auto}.ctop .spk[aria-pressed=false]{color:var(--mut)}

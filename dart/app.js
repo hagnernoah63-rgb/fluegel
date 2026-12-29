@@ -141,7 +141,7 @@ function header() {
   const h = $('#head'); h.hidden = false; h.className = T ? '' : 'big';
   if (!T) { h.innerHTML = `${board}<div class="w"><h1>Dart-Turnier</h1><p>Spieler eintragen, auslosen, loswerfen.</p></div>`; return; }
   const open = Object.keys(pend).length;
-  const s = conn === 'local' ? 'Nur auf diesem Gerät' : conn === 'err' ? 'Kein Zugriff auf den Online-Speicher' : open ? 'Wird gesendet, sobald Netz da ist' : conn === 'on' ? 'Live' : 'Verbinde …';
+  const s = conn === 'local' ? 'Nur auf diesem Gerät' : conn === 'err' ? 'Kein Zugriff auf den Online-Speicher' : open ? 'Wird gesendet, sobald Netz da ist' : conn === 'on' ? 'Live' : navigator.onLine ? 'Verbinde …' : 'Offline';
   h.innerHTML = `${board}<div class="w"><h1>${esc(T.name)}</h1><p class="live ${conn === 'on' && !open ? 'on' : ''}"><i></i>${s}</p>${DB ? '<div class="acts"><button class="btn main" data-do="share">Link teilen</button></div>' : ''}</div>`;
 }
 
@@ -163,6 +163,8 @@ function liveOf(m) {
 
 const num = (x, n = 2) => x.toFixed(n).replace('.', ',');
 const ICO = {
+  on: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l5 4V5L7 9z" fill="currentColor"/><path d="M15 9a4 4 0 010 6M17.5 6.5a8 8 0 010 11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
+  off: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l5 4V5L7 9z" fill="currentColor"/><path d="M16 9l5 6M21 9l-5 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
   back: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4l-8 8 8 8" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   undo: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5v8h8L8 10c4-3 9-2 12 5 0-9-8-13-14-8z" fill="currentColor"/></svg>',
   dart: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 22l9-9" stroke="currentColor" stroke-width="1.6"/><path d="M8.5 13.5l5-5 2 2-5 5z" fill="currentColor"/><path d="M14 8l1-4 4-3v4h4l-3 4-4 1z" fill="currentColor"/></svg>'
@@ -175,13 +177,36 @@ function vCount(m, { l, st }) {
     const box = [0, 1, 2].map(k => c[k] ? `<i>${X01.label(c[k])}</i>` : `<i class="tip">${tips[k - c.length] || ''}</i>`).join('');
     return `<div class="pl ${on ? 'on' : ''}"><div class="r"><b>${st.rest[i]}</b><span>${nm(ids[i])}</span></div><div class="v ${st.bust[i] ? 'bust' : ''}"><div>${box}</div><span>${st.bust[i] ? 'Überworfen' : c.reduce((s, x) => s + X01.value(x), 0)}</span></div><div class="st"><span>Legs: <b>${st.legs[i]}</b></span><span aria-label="Geworfene Darts">${ICO.dart}<b>${st.darts[i]}</b></span><span aria-label="Average">Ø <b>${num(st.avg(i))}</b></span></div></div>`;
   };
-  const head = `<div class="ctop"><button data-do="leave" aria-label="Zurück">${ICO.back}</button><div><h2>${esc(m.label)}</h2><span>${T.start}, ${dbl ? 'Double' : 'Single'} Out, ${legs === 1 ? '1 Leg' : `First to ${legs} Legs`}, Board ${m.board}</span></div></div>${row(0)}${row(1)}`;
+  const head = `<div class="ctop"><button data-do="leave" aria-label="Zurück">${ICO.back}</button><div><h2>${esc(m.label)}</h2><span>${T.start}, ${dbl ? 'Double' : 'Single'} Out, ${legs === 1 ? '1 Leg' : `First to ${legs} Legs`}, Board ${m.board}</span></div><button class="spk" data-do="voice" aria-pressed="${voice.on}" aria-label="Ansage">${voice.on ? ICO.on : ICO.off}</button></div>${row(0)}${row(1)}`;
   if (over) {
     const line = (t, f) => `<tr><td>${f(0)}</td><th>${t}</th><td>${f(1)}</td></tr>`;
     return `<div class="count">${head}<div class="fin"><h2>${nm(ids[st.win])} gewinnt ${st.legs[st.win]} : ${st.legs[1 - st.win]}</h2><p>mit ${st.darts[st.win]} Darts</p><table class="cmp">${line('Average', i => num(st.avg(i)))}${line('Darts', i => st.darts[i])}${line('Höchste Aufnahme', i => st.hi[i])}${line('180er', i => st.x180[i])}${line('Höchstes Finish', i => st.fin[i] || '–')}</table><button class="btn go" data-do="finish">Ergebnis speichern</button><button class="btn" data-do="undo">Letzten Dart zurück</button></div></div>`;
   }
   const k = n => `<button data-dart="${n}" ${n === 25 && mult === 'T' ? 'disabled' : ''}>${n}</button>`;
   return `<div class="count">${head}<div class="keys ${mult}">${range(1, 20).map(k).join('')}${k(25)}${k(0)}<button class="kd" data-mult="D" aria-pressed="${mult === 'D'}">DOUBLE</button><button class="kt" data-mult="T" aria-pressed="${mult === 'T'}">TRIPLE</button><button class="ku" data-do="undo" aria-label="Letzten Dart zurücknehmen" ${l.d.length ? '' : 'disabled'}>${ICO.undo}</button></div></div>`;
+}
+
+// Ansage über die Sprachausgabe des Handys, nur auf dem Gerät, das gerade zählt
+const voice = { on: store.get('voice') !== 0 };
+function say(t) {
+  if (!voice.on || !t || !self.speechSynthesis) return;
+  try {
+    const u = new SpeechSynthesisUtterance(t); u.lang = 'de-DE';
+    const v = speechSynthesis.getVoices().find(v => /^de/i.test(v.lang)); if (v) u.voice = v;
+    speechSynthesis.cancel(); speechSynthesis.speak(u);
+  } catch { /* keine Sprachausgabe */ }
+}
+// Was nach einem Dart gesagt wird: mitten in der Aufnahme nichts
+function call(before, st, l, names) {
+  const p = before.turn;
+  if (st.win !== null) return `${names[p]} gewinnt das Spiel!`;
+  let t = '';
+  if (st.event === 'bust') t = 'Überworfen.';
+  else if (st.event === 'leg') t = `Leg für ${names[p]}.`;
+  else if (st.turn !== p) { const x = st.cur[p].reduce((s, c) => s + X01.value(c), 0); t = x === 180 ? '180!' : x ? `${x}.` : 'Keine Punkte.'; }
+  else return '';
+  const r = st.rest[st.turn];
+  return X01.way(r, l.out === 'd') ? `${t} ${names[st.turn]}, du brauchst ${r}.` : t;
 }
 
 let lock = null;
@@ -197,10 +222,11 @@ function startCount(first) {
 function throwDart(n) {
   const m = P.all.find(m => m.id === cnt), v = liveOf(m); if (!v || v.st.win !== null) return;
   const c = n === 0 ? '0' : mult + n; if (!X01.valid(c)) return;
-  const who = T.players.find(q => q.id === [m.a, m.b][v.st.turn]).name;
+  const names = [m.a, m.b].map(id => T.players.find(q => q.id === id).name), who = names[v.st.turn];
   mult = 'S';
   const l = { ...v.l, d: [...v.l.d, c] }, st = X01.state(l, T.start, Plan.need(m.bo));
   save('/live/' + cnt, l);
+  say(call(v.st, st, l, names));
   if (st.event === 'leg' && st.win === null) toast(`Leg für ${who}.`);
 }
 
@@ -378,8 +404,13 @@ const acts = {
   start, share: dShare, names: dNames, redraw: dRedraw, close: () => $('#dlg').close(),
   new() { location.hash = ''; scrollTo(0, 0); },
   leave() { cnt = null; mult = 'S'; store.set('c:' + code, null); render(); scrollTo(0, 0); },
+  voice() {
+    voice.on = !voice.on; store.set('voice', voice.on ? 1 : 0); render();
+    if (voice.on) say('Ansage an.'); else self.speechSynthesis?.cancel();
+  },
   undo() {
     const v = liveOf(P.all.find(m => m.id === cnt)); if (!v || !v.l.d.length) return;
+    self.speechSynthesis?.cancel();
     mult = 'S'; save('/live/' + cnt, { ...v.l, d: v.l.d.slice(0, -1) });
   },
   finish() {
@@ -428,3 +459,4 @@ document.addEventListener('click', e => {
 document.addEventListener('submit', e => { e.preventDefault(); addNames($('#pname').value); $('#pname').value = ''; setup(); $('#pname').focus(); });
 document.addEventListener('change', e => { if (e.target.id === 'only') { only = e.target.value; render(); } });
 open();
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => { /* z. B. privater Modus */ });
