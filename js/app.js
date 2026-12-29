@@ -26,6 +26,7 @@ let toastT;
 function toast(msg, undo) {
   const t = document.getElementById('toast');
   t.innerHTML = `<span>${esc(msg)}</span>${undo ? '<button>Rückgängig</button>' : ''}`;
+  try { t.popover = 'manual'; if (t.matches(':popover-open')) t.hidePopover(); if (sheetOpen()) t.showPopover(); } catch {} // sonst liegt die Meldung hinter einem offenen Fenster
   t.className = 'on'; if (undo) t.querySelector('button').onclick = () => { t.className = ''; undo(); };
   clearTimeout(toastT); toastT = setTimeout(() => t.className = '', undo ? 6000 : 4000);
 }
@@ -49,7 +50,22 @@ const acts = {
     change({ op: 'move', id: d.id, allDay: e.allDay, start: sh(e.start), end: sh(e.end) }); openId = null; render();
     toast('Auf morgen verschoben', () => { change({ op: 'move', id: d.id, allDay: e.allDay, ...o }); render(); });
   },
-  del(d) { openId = null; const undo = removeEvent(d.id); render(); vibe(25); toast('Termin gelöscht', () => { undo(); render(); }); },
+  del(d) { const e = S.events[d.id]; if (e && !isDone(e) && isWorkout(ruleFor(e))) { skipping = { id: d.id, why: '' }; return sheet(skipSheet); } openId = null; const undo = removeEvent(d.id); render(); vibe(25); toast('Termin gelöscht', () => { undo(); render(); }); },
+  skipWhy(d) { skipping.why = d.t; delete skipping.to; document.getElementById('skwhy').value = ''; paintSkip(); },
+  skipGo() { const r = doSkip(); closeSheet(); openId = null; render(); vibe(25); if (r) toast(r.text, () => { r.undo(); render(); }); },
+  feelN(d) { if (!sheetOpen()) return openFeel('', +d.n); feel.n = feel.n === +d.n ? 0 : +d.n; feel.pick = null; dlg().querySelectorAll('.scale button').forEach(b => b.setAttribute('aria-pressed', +b.dataset.n === feel.n)); paintFeel(); },
+  feel: () => openFeel(), skipFeel: () => openFeel(skipping.why),
+  feelChip(d, el) { const on = !feel.chips.delete(d.t); if (on) feel.chips.add(d.t); el.setAttribute('aria-pressed', on); feel.pick = null; paintFeel(); },
+  feelPick(d) { feel.pick = d.k; paintFeel(); },
+  feelGo(d) {
+    if (d.now && S.active) return toast('Es läuft noch ein Workout. Beende es zuerst.');
+    const r = doFeel(!!d.now); closeSheet(); openId = null; vibe(25);
+    if (d.now) return startWorkout(r.wid, r.id, true);
+    day = ymd(Date.now()); render(); toast(r.msg, () => { r.undo(); render(); });
+  },
+  bar(d) { barSel[d.c] = +d.i; render(); }, calGo(d) { calM = Math.min(0, calM + +d.n); render(); }, logMore() { logMax += 20; render(); },
+  bgSet(d) { S.set.bg = !!d.n; save('set'); bgStop(); render(); },
+  sigTest() { if (S.set.bg) return loadClips().then(bgTest); run.go(); say('Los! 1 von 8', 1400); setTimeout(() => { run.rest(); say('Zurücktraben, 20 Sekunden', 1500); }, 3600); },
   add: () => { if (view !== 'today') day = ymd(Date.now()); sheet(addSheet); document.getElementById('add-t').focus(); },
   close: () => { closeSheet(); render(); },
   start(d) { if (S.active) { sheet(() => `${shHead('Es läuft noch ein Workout')}<div class="col"><button class="cta" data-a="resume">Weiter: ${esc(S.active.name)}</button><button class="soft wide danger" data-a="restart" data-w="${esc(d.w)}" data-id="${esc(d.id || '')}">Verwerfen und neu starten</button></div>`); return; } acts.begin(d); },
@@ -65,17 +81,17 @@ const acts = {
   // Workout
   val(d) { const A = S.active; A.val = Math.max(0, A.val + +d.n); const o = document.getElementById('val'); o.textContent = A.val; o.closest('.cnt').classList.toggle('hit', A.val >= (A.steps[A.i].goal ?? Infinity)); if (!calm.matches) o.animate([{ transform: `translateY(${d.n > 0 ? 14 : -14}px)`, opacity: .4 }, { transform: 'none', opacity: 1 }], 140); vibe(10); save('active'); },
   setDone() { const A = S.active, st = A.steps[A.i]; fx.tick(); stepDone({ ex: st.ex, v: S.ex[st.ex].kind === 'check' ? 1 : A.val }); },
-  hold() { const st = S.active.steps[S.active.i]; startTimer('work', holdPhases(S.ex[st.ex], st.goal || S.ex[st.ex].s)); vibe(25); render(); },
-  runStart() { const st = S.active.steps[S.active.i]; startTimer('work', st.t === 'int' ? intPhases(st) : [{ l: st.name, s: st.s, k: 'work' }]); vibe(25); render(); },
+  hold() { const st = S.active.steps[S.active.i]; if (MOB.includes(st.ex)) say(S.ex[st.ex].name); startTimer('work', holdPhases(S.ex[st.ex], st.goal || S.ex[st.ex].s)); vibe(25); render(); },
+  runStart() { const st = S.active.steps[S.active.i]; startTimer('work', st.t === 'int' ? intPhases(st) : [{ l: st.name, s: st.s, k: 'work' }]); vibe(25); bgStart(); render(); if (!bg) say(st.t === 'int' ? 'Mach dich bereit' : `${st.name}, ${spoken(st.s)}`); },
   cfg(d) { const st = S.active.steps[S.active.i], min = { rest: 0, setRest: 0, s: 60 }[d.k] ?? 1; st[d.k] = Math.max(min, st[d.k] + +d.n); save('active'); render(); },
-  tadd(d) { const T = S.active.timer; T.end += d.n * 1000; T.ph[T.i].s = Math.max(1, T.ph[T.i].s + +d.n); lastSec = null; save('active'); tickTimer(); paintTimer(); },
-  tpause() { const T = S.active.timer; if (T.left == null) T.left = T.end - Date.now(); else { T.end = Date.now() + T.left; T.left = null; } save('active'); render(); },
+  tadd(d) { const T = S.active.timer; T.end += d.n * 1000; T.ph[T.i].s = Math.max(1, T.ph[T.i].s + +d.n); lastSec = null; save('active'); bgStart(); tickTimer(); paintTimer(); },
+  tpause() { hush(); const T = S.active.timer; if (T.left == null) { T.left = T.end - Date.now(); bgStop(); } else { T.end = Date.now() + T.left; T.left = null; bgStart(); } save('active'); render(); },
   tdone: () => timerFinishEarly(),
   back: () => stepBack(),
   skip() { const A = S.active; if (A.timer?.what === 'rest') return timerFinishEarly(); stepDone({ skip: true }); },
   quit: () => sheet(quitSheet),
   quitSave: () => { closeSheet(); finishWorkout(); },
-  quitDrop: () => { closeSheet(); S.active = null; keepAwake(false); save('active'); go('today'); },
+  quitDrop: () => { closeSheet(); bgStop(); S.active = null; keepAwake(false); save('active'); go('today'); },
   logEvent() {
     const l = finished, id = newId(), end = l.date;
     change({ op: 'create', id, ev: { id, title: '✅ ' + l.name, loc: '', desc: logText(l), allDay: false, start: end - Math.max(60, l.dur) * 1000, end } });
@@ -90,6 +106,14 @@ const acts = {
   // Verlauf
   tab: d => { histTab = d.t; render('fade'); },
   log: d => sheet(() => logSheet(d.id)),
+  foodInfo: () => sheet(foodSheet),
+  food(d) {
+    const t = ymd(Date.now()), a = foodOn(t), on = !a.includes(d.k); S.food[t] = on ? [...a, d.k] : a.filter(k => k !== d.k); if (!S.food[t].length) delete S.food[t]; save('food');
+    on && foodFull(t) ? (fx.win(), toast('Heute alles geschafft: +5 Punkte')) : on ? fx.tick() : fx.untick(); sheetOpen() ? (sheet(sheetFn), render()) : render();
+  },
+  lauf: () => openLauf(), laufFix: d => fixLauf(d.id),
+  runHard(d) { const i = finished.items[0]; d.h ? i.hard = true : delete i.hard; finished.name = d.h ? 'Harter Lauf' : 'Lauf'; save('log'); render(); },
+  laufHard(d, el) { lauf.hard = !!d.h; el.parentNode.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b === el)); },
   logDel(d) { const old = S.log; S.log = S.log.filter(l => l.id !== d.id); save('log'); closeSheet(); render(); toast('Eintrag gelöscht', () => { S.log = old; save('log'); render(); }); },
   test(d) { const e = S.events[d.id]; if (e) testType = /sprint|30\s*m/i.test(e.title) ? '30m' : '3km'; sheet(() => testSheet(S.events[d.id])); },
   ttype: d => { testType = d.t; sheet(() => testSheet(S.events[d.id])); },
@@ -112,16 +136,22 @@ const acts = {
   ruleAdd: () => { S.rules.unshift({ q: '', to: 'A' }); save('rules'); render(); document.getElementById('rq0').focus(); },
   demo: () => { startDemo(); day = ymd(Date.now()); go('today'); },
   demoOff: () => { S.set.demo = false; S.events = {}; S.days = {}; updateDays(); save('set', 'events'); render(); },
-  export() {
+  async export() {
     if (DEMO) return toast('Export geht erst in der fertigen App.');
-    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([exportJSON()], { type: 'application/json' })); a.download = `fluegel-${ymd(Date.now())}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    const f = new File([exportJSON(await allImgs())], `fluegel-${ymd(Date.now())}.json`, { type: 'application/json' }), ok = () => { S.set.backup = Date.now(); save('set'); render(); toast('Gesichert'); };
+    if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [f] })) try { await navigator.share({ files: [f] }); return ok(); } catch (e) { if (e.name === 'AbortError') return; }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); ok();
   },
+  backupLater() { S.set.backupNot = Date.now() + 7 * DAY; save('set'); render(); },
   import: () => document.getElementById('file').click(),
 };
 const reSheet = () => { const open = [...dlg().querySelectorAll('details')].map(x => x.open); sheet(sheetFn); dlg().querySelectorAll('details').forEach((x, i) => x.open = !!open[i]); };
 
 const changes = {
   toggle(d, el) { S.set[d.k] = el.checked; save('set'); if (d.k === 'auto') localStorage.removeItem('auto_fail'); if (d.k === 'remind' && el.checked && 'Notification' in window && !DEMO) Notification.requestPermission().then(p => { if (p !== 'granted') toast('Mitteilungen sind im Browser blockiert.'); }).catch(() => {}); if (el.checked) fx.tick(); },
+  runPick(d, el) { const f = el.files[0]; if (f) pickRun(f, d); el.value = ''; },
+  runImg(d, el) { if (el.files[0]) readRun(el.files[0]); },
+  skipTo(d, el) { skipping.to = el.value; paintSkip(); },
   cid(d, el) { S.set.clientId = el.value.trim(); save('set'); prepGoogle(); },
   ruleQ(d, el) { S.rules[d.i].q = el.value.trim(); save('rules'); }, ruleT(d, el) { S.rules[d.i].to = el.value; save('rules'); },
   text(d, el) { const p = d.p.split('.'), k = p.pop(); if (el.value.trim()) at(p.join('.'))[k] = el.value.trim(); save('ex', 'workouts'); },
@@ -138,6 +168,7 @@ const changes = {
   async file(d, el) { try { importJSON(await el.files[0].text()); updateDays(); render(); toast('Daten importiert'); } catch (e) { toast(e instanceof SyntaxError ? 'Die Datei ist beschädigt.' : e.message); } el.value = ''; },
 };
 const forms = {
+  lauf: () => saveLauf(),
   add(f) {
     const [h, m] = f.get('h').split(':').map(Number), s = fromYmd(f.get('d')); s.setHours(h, m); const id = newId();
     change({ op: 'create', id, remind: S.set.remind, ev: { id, title: f.get('t').trim(), loc: '', desc: '', allDay: false, start: s.getTime(), end: addMin(s.getTime(), +f.get('m')) } });
@@ -179,6 +210,11 @@ document.addEventListener('click', e => {
   const el = e.target.closest('[data-a]'); if (el && !el.disabled) acts[el.dataset.a]?.(el.dataset, el);
 });
 document.addEventListener('change', e => { const el = e.target.closest('[data-c]'); if (el) changes[el.dataset.c]?.(el.dataset, el); });
+document.addEventListener('input', e => {
+  if (/^l-/.test(e.target.id) && lauf) { lauf[e.target.id.slice(2)] = e.target.value; const p = document.getElementById('lpace'); if (p) { p.textContent = paceLine(); p.classList.remove('err'); } return; }
+  if (e.target.id === 'fwhy') { feel.text = e.target.value; feel.pick = null; return paintFeel(); }
+  if (e.target.id === 'ftime') { feel.time = e.target.value; return; }
+  if (e.target.id === 'skwhy') { skipping.why = e.target.value; delete skipping.to; paintSkip(); } });
 document.addEventListener('submit', e => { e.preventDefault(); forms[e.target.dataset.f]?.(new FormData(e.target), e.target.dataset); });
 
 let tx = null, ty;
@@ -209,11 +245,11 @@ setInterval(() => {
     if ('Notification' in window && Notification.permission === 'granted') navigator.serviceWorker?.ready.then(r => r.showNotification(msg, { body: [hm(e.start), e.loc].filter(Boolean).join(' · '), icon: 'icons/icon-192.png', tag: e.id })).catch(() => {});
   }
 }, 1000);
-document.addEventListener('visibilitychange', () => { if (document.hidden) return; if (S.active && view === 'run') keepAwake(true); sync(); autoRenew(); if (view === 'today' && !sheetOpen()) render(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) return; if (S.active && view === 'run') keepAwake(true); if (bg && !bg.test && bg.el.paused) bgStart(); if (audio && audio.state !== 'running') audio.resume().catch(() => {}); sync(); autoRenew(); if (view === 'today' && !sheetOpen()) render(); });
 addEventListener('online', () => { prepGoogle(); sync(); autoRenew(); }); addEventListener('offline', paintSync);
 
 (async () => {
-  await loadAll(); S.queue.forEach(q => delete q.busy);
+  await loadAll(); dropImgs(); S.queue.forEach(q => delete q.busy);
   if (DEMO && !Object.values(S.events).some(e => !e.allDay && ymd(e.start) === ymd(Date.now()))) startDemo();
   updateDays();
   if (S.active) { view = 'run'; keepAwake(true); }

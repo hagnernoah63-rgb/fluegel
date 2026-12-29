@@ -13,6 +13,39 @@ function tone(f, len = .12, delay = 0, vol = .35) {
   g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .008); g.gain.exponentialRampToValueAtTime(.001, t + len);
   o.connect(g).connect(audio.destination); o.start(t); o.stop(t + len + .02);
 }
+// Signale fürs Laufen: laut, lang und klar verschieden, damit man sie mit Kopfhörern und Musik erkennt
+let limiter = null;
+function horn(f, len, delay = 0, vol = .6) {
+  if (!S.set.sound || !audio) return;
+  if (!limiter) { limiter = audio.createDynamicsCompressor(); limiter.threshold.value = -10; limiter.ratio.value = 12; limiter.connect(audio.destination); }
+  const t = audio.currentTime + delay, g = audio.createGain();
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .015); g.gain.setValueAtTime(vol, t + len - .05); g.gain.linearRampToValueAtTime(0, t + len);
+  g.connect(limiter);
+  for (const [k, type] of [[1, 'square'], [1.5, 'triangle']]) { const o = audio.createOscillator(); o.type = type; o.frequency.value = f * k; o.connect(g); o.start(t); o.stop(t + len + .02); }
+}
+let sayT;
+function say(text, wait = 0) {
+  if (!S.set.sound || !S.set.voice || !('speechSynthesis' in window)) return;
+  clearTimeout(sayT);
+  const go = () => { try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = 'de-DE'; u.rate = 1.05; const v = speechSynthesis.getVoices().find(v => v.lang?.startsWith('de')); if (v) u.voice = v; speechSynthesis.speak(u); } catch {} };
+  wait ? sayT = setTimeout(go, wait) : go();
+}
+const hush = () => { clearTimeout(sayT); try { speechSynthesis.cancel(); } catch {} };
+const spoken = s => s >= 60 ? `${s % 60 ? num(s / 60) : s / 60} ${s === 60 ? 'Minute' : 'Minuten'}` : `${s} Sekunden`;
+const run = {
+  go() { horn(1050, .16); horn(1050, .16, .24); horn(1575, .85, .48, .7); vibe([150, 80, 150, 80, 600]); }, // hoch: Vollgas
+  rest() { horn(520, .5); horn(347, .9, .55); vibe([500, 150, 500]); }, // tief: locker
+  count() { horn(840, .18, 0, .5); vibe(80); },
+  soon() { horn(700, .12, 0, .4); horn(700, .12, .2, .4); },
+  end() { [784, 1047, 1319].forEach((f, i) => horn(f, .25, i * .28)); horn(1568, 1, .84, .7); vibe([200, 100, 200, 100, 800]); },
+};
+const quiet = { go() { vibe([150, 80, 150, 80, 600]); }, rest() { vibe([500, 150, 500]); }, count() { vibe(80); }, soon() {}, end() { vibe([200, 100, 200, 100, 800]); } }; // die Tonspur spielt schon
+const isRun = st => !!st && (st.t !== 'set' || FAST.includes(st.ex));
+function sayPhase(P, st) {
+  if (bgLive()) return;
+  if (P.k === 'work') { const last = P.r === st.rounds && P.s1 === st.sets; say(P.r ? (last ? 'Los! Letzter!' : `Los! ${P.r} von ${st.rounds}`) : P.l, 1400); }
+  else if (P.k === 'rest') say(`${P.l}, ${spoken(P.s)}`, 1500);
+}
 const vibe = p => { if (S.set.vibe) try { navigator.vibrate?.(p); } catch {} };
 const fx = {
   tick() { tone(660, .07); tone(990, .1, .05); vibe(25); },
@@ -60,7 +93,7 @@ const CAP = { sprungk: 6, nordic: 10, nordic6: 8, copen: 40, einbein: 60, plank:
 const sum = a => a.reduce((x, y) => x + y, 0);
 const history4 = id => S.log.flatMap(l => l.items.filter(i => i.ex === id && i.lvl === S.ex[id].lvl && i.vals.length).map(i => ({ ...i, date: l.date }))).sort((a, b) => b.date - a.date);
 function goalFor(id, n, calm) {
-  const x = S.ex[id]; if (!x || x.kind === 'check' || !S.set.goals) return null;
+  const x = S.ex[id]; if (!x || x.kind === 'check' || MOB.includes(id) || !S.set.goals) return null;
   const [a, b] = history4(id), all = v => Array(n).fill(v);
   if (x.kind === 'hold') {
     if (!a) return { vals: all(x.s), why: 'Startwert' };
@@ -101,16 +134,17 @@ function prefill() {
   const mine = A.res.filter(r => r.ex === st.ex), last = lastVals(st.ex);
   A.val = last?.[mine.length] ?? mine.at(-1)?.v ?? last?.at(-1) ?? x.lo;
 }
-function stepDone(r) {
-  const A = S.active, st = A.steps[A.i];
+function stepDone(r, at) {
+  const A = S.active, st = A.steps[A.i]; if (!at) bgStop();
   A.res.push({ i: A.i, ...r });
   A.i++; A.timer = null;
-  if (A.i >= A.steps.length) return finishWorkout();
+  if (A.i >= A.steps.length) return finishWorkout(at);
   prefill();
-  if (st.rest && !r.skip) startTimer('rest', [{ l: 'Pause', s: st.rest, k: 'rest' }]);
+  if (st.rest && !r.skip) { startTimer('rest', [{ l: 'Pause', s: st.rest, k: 'rest' }]); bgStart(); }
   save('active'); render();
 }
 function stepBack() {
+  bgStop();
   const A = S.active;
   if (A.timer?.what === 'work') A.timer = null;
   else if (A.res.length) { const r = A.res.pop(); A.timer = null; A.i = r.i; prefill(); if (r.v && A.val != null) A.val = r.v; }
@@ -137,30 +171,34 @@ function intPhases(b) {
 let lastSec = null;
 function tickTimer() {
   const A = S.active, T = A?.timer; if (!T || T.left != null) return;
-  const now = Date.now(); let moved = false;
+  const now = Date.now(), st = A.steps[A.i], loud = isRun(st), live = bgLive(), snd = live ? quiet : loud ? run : fx; let moved = false;
   while (now >= T.end) {
     T.i++; moved = true;
     if (T.i >= T.ph.length) {
-      fx.go();
+      const at = T.end, more = T.what === 'work' && S.set.bg && runSteps(st) && nextRun(A.i + 1);
+      if (live) T.what === 'rest' ? quiet.go() : quiet.end(); else if (loud) { if (T.what === 'rest') { run.go(); say('Pause vorbei. Los!', 1400); } else if (more) { run.rest(); say(more.name, 1500); } else { run.end(); say('Geschafft!', 2000); } } else fx.go();
       if (T.what === 'rest') { A.timer = null; save('active'); return render(); }
-      return timerWorkDone();
+      timerWorkDone(at);
+      if (more && S.active === A) { const ph = phasesOf(more); startTimer('work', ph); A.timer.end = at + ph[0].s * 1000; save('active'); if (view === 'run') render(); tickTimer(); } // nächster Lauf startet von selbst
+      return;
     }
     T.end += T.ph[T.i].s * 1000;
   }
-  if (moved) { T.ph[T.i].k === 'work' ? fx.go() : fx.rest(); lastSec = null; save('active'); if (view === 'run') render(); }
+  if (moved) { const P = T.ph[T.i], f = snd; P.k === 'work' ? f.go() : f.rest(); if (loud) sayPhase(P, st); else if (st.t === 'set' && MOB.includes(st.ex) && P.k === 'ready') say(P.l, 500); lastSec = null; save('active'); if (view === 'run') render(); }
   const sec = Math.ceil((T.end - now) / 1000);
-  if (sec !== lastSec) { if (sec <= 3 && sec > 0 && lastSec != null) fx.count(); lastSec = sec; }
+  if (sec !== lastSec) { if (sec <= 3 && sec > 0 && lastSec != null) snd.count(); else if (loud && sec === 10 && lastSec != null && T.ph[T.i].s >= 40) { snd.soon(); if (!live) say('Noch 10 Sekunden', 500); } lastSec = sec; }
 }
-function timerWorkDone() {
+function timerWorkDone(at) {
   const st = S.active.steps[S.active.i];
-  if (st.t === 'set') return stepDone({ ex: st.ex, v: st.goal || S.ex[st.ex].s });
-  if (st.t === 'int') return stepDone({ txt: st.name + ' ' + (st.sets > 1 ? st.sets + '×' : '') + st.rounds + '×' });
-  stepDone({ txt: `${st.name} ${Math.round(st.s / 60)} min` });
+  if (st.t === 'set') { stepDone({ ex: st.ex, v: st.goal || S.ex[st.ex].s }); return mobNext(); }
+  if (st.t === 'int') return stepDone({ txt: st.name + ' ' + (st.sets > 1 ? st.sets + '×' : '') + st.rounds + '×' }, at);
+  stepDone({ txt: `${st.name} ${Math.round(st.s / 60)} min` }, at);
 }
 // Vorzeitig fertig: nur zählen, was wirklich gelaufen ist
 function timerFinishEarly() {
+  hush();
   const A = S.active, T = A.timer, st = A.steps[A.i];
-  if (T.what === 'rest') { A.timer = null; save('active'); return render(); }
+  if (T.what === 'rest') { bgStop(); A.timer = null; save('active'); return render(); }
   const left = (T.left ?? T.end - Date.now()) / 1000, ran = Math.max(0, T.ph[T.i].s - left);
   if (st.t === 'time') { const m = Math.round(ran / 60); return stepDone(m ? { txt: `${st.name} ${m} min` } : { skip: true }); }
   if (st.t === 'int') { const n = T.ph.slice(0, T.i).filter(p => p.k === 'work').length; return stepDone(n ? { txt: `${st.name} ${n}×` } : { skip: true }); }
@@ -184,8 +222,8 @@ function findPRs(l) {
   }
   return out;
 }
-function finishWorkout() {
-  const A = S.active, items = [];
+function finishWorkout(at) {
+  const A = S.active, items = [], end = at || Date.now(); if (!at) bgStop();
   for (const r of A.res) {
     if (r.txt) items.push({ txt: r.txt, vals: [] });
     if (r.ex) {
@@ -196,7 +234,7 @@ function finishWorkout() {
   }
   S.active = null; keepAwake(false); save('active');
   if (!items.length) { go('today'); return toast('Nichts eingetragen, also nichts gespeichert.'); }
-  const l = { id: newId(), date: Date.now(), dur: Math.round((Date.now() - A.start) / 1000), wid: A.wid, name: A.name, items, evId: A.evId };
+  const l = { id: newId(), date: end, dur: Math.round((end - A.start) / 1000), wid: A.wid, name: A.name, items, evId: A.evId };
   l.prs = findPRs(l); S.log.unshift(l); save('log');
   if (A.evId && S.events[A.evId]) completeEvent(A.evId, logText(l)); else l.evId = null;
   updateDays(); finished = l; go('finish'); fx.win(); confetti();

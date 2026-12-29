@@ -30,7 +30,7 @@ Die App zeigt unter Einstellungen genau die Adressen an, die du brauchst.
 ## Ändern
 Nach jeder Änderung `VERSION` in `sw.js` hochzählen, sonst zeigen Geräte die alte Fassung. Übungen und Workouts: `js/data.js`.
 
-Schrift: Barlow (SIL OFL). Icons: Lucide (ISC).
+Schrift: Barlow (SIL OFL). Icons: Lucide (ISC). Texterkennung für Lauf-Screenshots: Tesseract.js (Apache 2.0) in `ocr/`, läuft auf dem Gerät. Ansagen beim Laufen (`snd/`): erzeugt mit Piper, Stimme Thorsten (CC0).
 
 ## Dart-Turnier
 Eigene Seite unter `dart/`, siehe [dart/README.md](dart/README.md).

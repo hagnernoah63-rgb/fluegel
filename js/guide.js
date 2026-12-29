@@ -87,10 +87,26 @@ const GUIDE = {
   lauf: runner(5, { lbl: ['Kurze Schritte', 'Locker abrollen'], m: 'Grundlagenausdauer', s: ['So langsam laufen, dass du dich noch unterhalten kannst.', 'Kurze, leichte Schritte, Schultern locker.', 'Beim Einlaufen zum Schluss etwas zügiger werden.'], x: ['Zu schnell: Der Lauf soll sich leicht anfühlen'] }),
   intervall: runner(14, { lbl: ['Zügig', 'Danach locker traben'], m: 'Schnelligkeitsausdauer, Erholung zwischen Sprints', s: ['Vorher gut einlaufen.', 'In der Arbeitsphase das vorgegebene Tempo laufen, auch in der letzten Runde.', 'In der Pause weitertraben, nicht stehen bleiben.'], x: ['Die ersten Runden zu schnell angehen', 'In der Pause stehen bleiben'], w: 'Zieht es hinten im Oberschenkel, sofort aufhören.' }),
 };
+Object.assign(GUIDE, {
+  mhuef: { p: ['floor'], a: { h: [104, 128], a: 4, R: [128, 108], L: [130, 110], r: [138, 158], l: [70, 157, 90] }, b: { h: [115, 133], a: -6 }, e: 1,
+    lbl: ['Halb knien', 'Hüfte nach vorne'], m: 'Hüftbeuger, wichtig für lange Schritte', s: ['Ein Knie auf etwas Weichem, der andere Fuß steht vorne.', 'Po anspannen und das Becken gerade nach vorne schieben.', 'Oberkörper aufrecht lassen und ruhig atmen.'], x: ['Ins Hohlkreuz fallen', 'Vorderes Knie kippt nach innen'] },
+  mhock: { p: ['floor'], a: { h: [94, 134], a: 34, R: [134, 116], L: [132, 118], r: [112, 158], l: [116, 158] }, b: { h: [95, 143], a: 20, R: [130, 122], L: [128, 124] }, e: 1,
+    lbl: ['Tief gehen', 'Brust aufrichten'], m: 'Hüfte, Sprunggelenk, Leiste', s: ['Füße etwas breiter als die Schultern, Zehen leicht nach außen.', 'So tief hocken, wie die Fersen am Boden bleiben.', 'Mit den Ellbogen die Knie sanft nach außen drücken.'], x: ['Fersen heben ab', 'Rücken ganz rund'], w: 'Zu schwer? Leg ein Buch unter die Fersen oder halte dich am Türrahmen fest.' },
+  mkatze: { p: ['floor'], a: { h: [88, 130], a: 72, hd: 35, R: [134, 159], L: [130, 159], r: [58, 158, 90], l: [58, 158, 90] }, b: { h: [90, 129], a: 66, hd: 135 }, e: 1,
+    lbl: ['Rücken durchhängen, Blick vor', 'Rücken rund, Kinn zur Brust'], m: 'Wirbelsäule, Rücken', s: ['Hände unter die Schultern, Knie unter die Hüfte.', 'Beim Einatmen Rücken durchhängen lassen und nach vorne schauen.', 'Beim Ausatmen den Rücken rund machen, Kinn zur Brust.'], x: ['Zu schnell bewegen', 'Arme beugen'] },
+  mkobra: { p: ['floor'], a: { h: [104, 157], a: 86, R: [146, 160], L: [142, 160], r: [45, 158, 90], l: [45, 158, 90] }, b: { h: [104, 157], a: 48, hd: 30, R: [146, 160], L: [142, 160] }, e: -1,
+    lbl: ['Flach hinlegen', 'Brust anheben'], m: 'Bauch, Hüfte vorne, unterer Rücken', s: ['Auf den Bauch legen, Hände neben die Brust.', 'Brust langsam anheben, die Hüfte bleibt am Boden.', 'Schultern weg von den Ohren, ruhig atmen.'], x: ['Mit Gewalt hochdrücken', 'Schultern hochziehen'], w: 'Zwickt es im unteren Rücken, geh nur auf die Unterarme.' },
+  mham: { p: ['floor', 'sofaR'], a: { h: [110, 101], a: 0, R: [124, 94], L: [122, 96], r: [167, 119, -65], l: [108, 158] }, b: { h: [109, 101], a: 42, R: [164, 102], L: [160, 104] }, e: 1,
+    lbl: ['Ferse aufs Sofa', 'Gerade vorbeugen'], m: 'Hinterer Oberschenkel', s: ['Eine Ferse aufs Sofa legen, das Bein ist fast gestreckt.', 'Mit geradem Rücken aus der Hüfte nach vorne beugen.', 'Nur bis zu einem leichten Ziehen, dann halten.'], x: ['Rücken rund machen', 'Wippen'], w: 'Nach einer Zerrung oder bei stechendem Schmerz nicht dehnen.' },
+  mquad: { p: ['floor', 'wall'], a: { h: [116, 101], a: 0, R: [100, 96], L: [148, 72], r: [92, 132, 100], l: [118, 158] }, b: { h: [118, 101], a: 0, R: [101, 95], L: [148, 72], r: [101, 97, 150] }, e: -1, eL: 1,
+    lbl: ['Fuß greifen', 'Ferse zum Po'], m: 'Vorderer Oberschenkel', s: ['Mit einer Hand an der Wand abstützen, mit der anderen den Fuß greifen.', 'Ferse Richtung Po ziehen, die Knie bleiben nebeneinander.', 'Po anspannen und aufrecht stehen.'], x: ['Knie wandert nach vorne oder außen', 'Ins Hohlkreuz fallen'] },
+  mwade: { p: ['floor', 'wall'], a: { h: [94, 106], a: 14, R: [148, 66], L: [148, 70], r: [112, 158], l: [64, 157] }, b: { h: [102, 112], a: 20, R: [148, 72], L: [148, 76] }, e: 1,
+    lbl: ['An die Wand stellen', 'Nach vorne lehnen'], m: 'Waden, Achillessehne', s: ['Hände an die Wand, ein Bein weit nach hinten.', 'Hintere Ferse fest in den Boden drücken, Knie gestreckt.', 'Hüfte nach vorne schieben, bis es in der Wade zieht.'], x: ['Hintere Ferse hebt ab', 'Fuß dreht nach außen'] },
+});
 GUIDE.nordic6 = GUIDE.nordic;
 const guideOf = id => GUIDE[id] ? id : null;
 const stepGuide = st => st.t === 'set' ? st.ex : st.t === 'int' ? 'intervall' : /lauf/i.test(st.name) ? 'lauf' : null;
-const LOW = ['liege', 'pike', 'copen', 'plank', 'seit', 'hip'];
+const LOW = ['liege', 'pike', 'copen', 'plank', 'seit', 'hip', 'mkatze', 'mkobra'];
 const svgFig = (id, t, attr = '') => `<svg class="fig" viewBox="${LOW.includes(id) ? '0 74 240 102' : GUIDE[id].p[0] === 'bar' ? '0 -8 240 188' : '0 -14 240 188'}" ${attr}>${figure(id, t)}</svg>`;
 
 function guideSheet(id, back) {
