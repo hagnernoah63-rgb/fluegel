@@ -36,8 +36,8 @@ function clean(d) {
   const ties = {};
   for (const [g, l] of Object.entries(d.ties || {})) ties[g] = Object.values(l || {}).filter(Array.isArray);
   const live = {};
-  for (const [k, l] of Object.entries(d.live || {})) if (l && (l.first === 0 || l.first === 1)) live[k] = { pa: l.pa, pb: l.pb, first: l.first, out: l.out === 's' ? 's' : 'd', d: (l.d ? Object.values(l.d) : Object.values(l.t || {}).map(x => 'V' + x)).filter(X01.valid).slice(0, 2500) };
-  return { name: String(d.name || 'Dart-Turnier').slice(0, 40), start: n(d.start, 101, 1001, 501), mode, groups, advance: n(d.advance, 1, L.maxAdv(groups), 1), boards: n(d.boards, 1, L.maxBoards, 1), boGroup: MODUS.boGroup, boKo: MODUS.boKo, boFinal: MODUS.boFinal, third: !!d.third, players, results, ties, live, out: d.out === 's' ? 's' : 'd', draw: d.draw || 0 };
+  for (const [k, l] of Object.entries(d.live || {})) if (l && (l.first === 0 || l.first === 1)) live[k] = { pa: l.pa, pb: l.pb, first: l.first, out: 'd', d: (l.d ? Object.values(l.d) : Object.values(l.t || {}).map(x => 'V' + x)).filter(X01.valid).slice(0, 2500) };
+  return { name: String(d.name || 'Dart-Turnier').slice(0, 40), start: n(d.start, 101, 1001, 501), mode, groups, advance: n(d.advance, 1, L.maxAdv(groups), 1), boards: n(d.boards, 1, L.maxBoards, 1), boGroup: MODUS.boGroup, boKo: MODUS.boKo, boFinal: MODUS.boFinal, third: !!d.third, players, results, ties, live, draw: d.draw || 0 };
 }
 
 let raw = null;
@@ -228,7 +228,7 @@ function startCount(first) {
   const { id, pa, pb } = $('#who').dataset, m = P.all.find(m => m.id === id);
   $('#dlg').close();
   if (!m || m.a !== pa || m.b !== pb) return toast('Die Paarung hat sich gerade geändert.');
-  save('/live/' + id, { pa, pb, first, out: T.out, d: [] }); goCount(id);
+  save('/live/' + id, { pa, pb, first, out: 'd', d: [] }); goCount(id);
 }
 function throwDart(n) {
   const m = P.all.find(m => m.id === cnt), v = liveOf(m); if (!v || v.st.win !== null) return;
@@ -412,7 +412,7 @@ function setup() {
   </div><div>
     <h2>So wird gespielt</h2>
     <ol class="how">
-      <li><b>Gruppenphase</b>${n < MIN ? 'Zwei ausgeloste Gruppen' : `Zwei ausgeloste Gruppen mit ${Math.ceil(n / 2)} und ${Math.floor(n / 2)} Spielern`}, jeder gegen jeden. ${MODUS.start}, ${legs(MODUS.boGroup)}, 3 Punkte pro Sieg.</li>
+      <li><b>Gruppenphase</b>${n < MIN ? 'Zwei ausgeloste Gruppen' : `Zwei ausgeloste Gruppen mit ${Math.ceil(n / 2)} und ${Math.floor(n / 2)} Spielern`}, jeder gegen jeden. ${MODUS.start}, Double Out, ${legs(MODUS.boGroup)}, 3 Punkte pro Sieg.</li>
       <li><b>Bei Punktgleichheit</b>Platz 2 und 3 spielen gegeneinander um das Halbfinale, ${legs(MODUS.boKo)}. Sind auch die Ersten gleich, wird der beste Average Gruppenerster.</li>
       <li><b>Halbfinale</b>Der Erste jeder Gruppe gegen den Zweiten der anderen, ${legs(MODUS.boKo)}.</li>
       <li><b>Spiel um Platz 3</b>${legs(MODUS.boKo)}.</li>
@@ -454,8 +454,7 @@ function dMatch(id) {
   const m = P.all.find(m => m.id === id); if (!m) return;
   const f = Plan.need(m.bo), b = (a, c) => `<button data-res="${a}:${c}" aria-pressed="${!!m.res && m.res.a === a && m.res.b === c}">${a} : ${c}</button>`;
   if (liveOf(m)) return goCount(id);
-  const count = m.res ? '' : `<h2>Wer fängt an?</h2><p class="mut">${esc(m.label)}, Board ${m.board}. Danach zählst du hier jeden Dart mit.</p><div class="who" id="who" data-id="${m.id}" data-pa="${m.a}" data-pb="${m.b}"><button class="btn go" data-first="0">${nm(m.a)}</button><button class="btn go" data-first="1">${nm(m.b)}</button></div>
-    <div class="seg" role="group" aria-label="Auschecken">${[['d', 'Double Out'], ['s', 'Single Out']].map(([v, t]) => `<button data-out="${v}" aria-pressed="${T.out === v}">${t}</button>`).join('')}</div>`;
+  const count = m.res ? '' : `<h2>Wer fängt an?</h2><p class="mut">${esc(m.label)}, Board ${m.board}. Danach zählst du hier jeden Dart mit.</p><div class="who" id="who" data-id="${m.id}" data-pa="${m.a}" data-pb="${m.b}"><button class="btn go" data-first="0">${nm(m.a)}</button><button class="btn go" data-first="1">${nm(m.b)}</button></div>`;
   dlg(`${count}${m.res ? `<h2>Ergebnis ändern</h2><p class="mut">${esc(m.label)}, Board ${m.board}</p>` : '<h3 style="margin-top:26px">Oder nur das Ergebnis eintragen</h3>'}<div class="duo" data-id="${m.id}" data-pa="${m.a}" data-pb="${m.b}"><div><b>${nm(m.a)}</b>${range(0, f - 1).map(l => b(f, l)).join('')}</div><div><b>${nm(m.b)}</b>${range(0, f - 1).map(l => b(l, f)).join('')}</div></div><div class="row">${m.res ? '<button class="btn del" data-do="clear">Ergebnis löschen</button>' : '<span></span>'}<button class="btn" data-do="close">Abbrechen</button></div>`);
 }
 let tie = null;
@@ -541,7 +540,6 @@ document.addEventListener('click', e => {
   else if (d.mine) { store.set('board', +d.mine); only = ''; render(); }
   else if (d.rank) rank(d.rank);
   else if (d.first) startCount(+d.first);
-  else if (d.out) { save('/out', d.out); dMatch($('#who').dataset.id); }
   else if (d.dart) throwDart(+d.dart);
   else if (d.mult) { mult = mult === d.mult ? 'S' : d.mult; render(); }
   else if (d.res) {
