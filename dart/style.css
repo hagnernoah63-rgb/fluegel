@@ -123,3 +123,4 @@ body.showing{overflow:hidden}
 .pot li{height:clamp(30px,4.4vh,46px);margin-top:5px;padding:0 10px;display:flex;align-items:center;background:#262320;border-radius:4px;font:600 clamp(20px,3vw,27px)/1 var(--h);white-space:nowrap;overflow:hidden}.pot li.in{background:var(--green);animation:slot .4s}@keyframes slot{from{transform:translateY(-60px) scale(1.25);opacity:0}}
 .conf{position:absolute;inset:0;pointer-events:none;overflow:hidden}.conf i{position:absolute;top:-30px;width:12px;height:20px;animation:conf 3.2s linear infinite}@keyframes conf{to{transform:translateY(115vh) rotate(720deg)}}
 .mine{display:grid;gap:6px;font-weight:600}.mine .seg button{background:#07522f}.mine .seg [aria-pressed=true]{background:var(--sisal)}
+.champ .best{display:grid;gap:4px;margin-top:18px;font-size:16px}.champ .best b{display:inline;font:600 16px B,sans-serif}

@@ -252,7 +252,7 @@ function pickBoard() {
 function vPlan() {
   const mineB = myBoard(), here = m => !mineB || m.board === mineB, now = P.now.filter(here);
   let h = P.over ? '' : `<div class="now">${edit && T.boards > 1 ? `<div class="w" style="padding-top:18px">${pickBoard()}</div>` : ''}`;
-  if (P.over && P.champ) h += `<div class="now"><section class="w champ"><h2>Turniersieg</h2><b>${nm(P.champ)}</b><p>Platz 2: ${nm(P.second)}${P.bronze ? `, Platz 3: ${nm(P.bronze)}` : ''}</p></section></div>`;
+  if (P.over && P.champ) h += `<div class="now"><section class="w champ"><h2>Turniersieg</h2><b>${nm(P.champ)}</b><p>Platz 2: ${nm(P.second)}${P.bronze ? `, Platz 3: ${nm(P.bronze)}` : ''}</p>${awards()}</section></div>`;
   const open = P.groups.map((g, i) => [g, i]).filter(([g, i]) => g.open && (!mineB || P.groups.length !== T.boards || i + 1 === mineB));
   if (open.length) h += `<section class="w"><h2>Stechen nötig</h2><div class="boards">${open.map(([g, i]) => { const tag = edit ? 'button' : 'div'; return `<${tag} class="board" ${edit ? `data-tie="${i}"` : ''}><span class="t"><span>${g.name}</span><span>Gleichstand</span></span><span class="p">${g.open.ids.map(nm).join(', ')}</span><span class="vs">${T.mode === 'gk' ? 'Average fehlt oder ist gleich. ' : ''}Jeder wirft einen Dart aufs Bull, der nächste Dart gewinnt.${edit ? ' Tippen zum Eintragen' : ''}</span></${tag}>`; }).join('')}</div></section>`;
   if (now.length) h += `<section class="w"><h2>Jetzt am Board</h2><div class="boards">${now.map(m => {
@@ -276,6 +276,15 @@ function stats() {
     const q = by.get(id); q.p += n(s.p); q.d += n(s.d); q.x += n(s.x); q.h = Math.max(q.h, n(s.h)); q.f = Math.max(q.f, n(s.f));
   }
   return [...by.values()].filter(q => q.d).sort((a, b) => b.p / b.d - a.p / a.d);
+}
+// Dezente Bestwerte unter dem Turniersieger, bei Gleichstand alle Namen
+function awards() {
+  const l = stats(), top = (t, f, show = String) => {
+    const m = Math.max(0, ...l.map(f));
+    return m > 0 ? `<span>${t}: <b>${l.filter(q => f(q) === m).map(q => nm(q.id)).join(', ')}</b> (${show(m)})</span>` : '';
+  };
+  const h = top('Bester Average', q => q.p / q.d * 3, m => num(m, 1)) + top('Meiste 180er', q => q.x) + top('Höchstes Finish', q => q.f);
+  return h && `<div class="best">${h}</div>`;
 }
 const vStats = () => {
   const l = stats();
