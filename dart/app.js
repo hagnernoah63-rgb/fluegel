@@ -44,12 +44,16 @@ let raw = null;
 function refresh() {
   let d = raw && JSON.parse(JSON.stringify(raw));
   for (const [p, v] of Object.entries(pend)) d = put(d, p, v);
+  const T0 = T;
   T = clean(d); P = T && Plan.build(T);
-  const had = W, l = !T && d && d.lobby;
+  const had = W, drawn = T0 && T && T.draw !== T0.draw, l = !T && d && d.lobby;
   W = l ? { names: [...new Set(Object.values(l.n || {}).map(x => String(x).slice(0, 24)))].slice(0, 32), last: l.last ? String(l.last).slice(0, 24) : '' } : null;
   if (W) draft = { players: W.names };
-  if (had && T) { tab = 'table'; scrollTo(0, 0); } // frisch ausgelost: alle sehen zuerst die Gruppen
+  // Frisch ausgelost: alle Geräte zeigen die Ziehung, danach zuerst die Gruppen
+  const isNew = T && (had || drawn || fresh === code);
+  if (had && T) { tab = 'table'; scrollTo(0, 0); }
   if (T || W) { missing = false; store.set('t:' + code, d); }
+  if (isNew) { fresh = ''; if (!calm()) return startShow(); }
   render();
 }
 
@@ -111,7 +115,7 @@ function open() {
   }
   const [, c, e] = location.hash.match(/^#([a-z0-9]{10,20})(\.e)?$/) || [];
   if (es) es.close();
-  es = null; raw = T = P = W = null; pend = {}; missing = false; code = c || ''; tab = 'plan'; only = ''; mult = 'S';
+  es = null; raw = T = P = W = null; show = null; document.body.classList.remove('showing'); pend = {}; missing = false; code = c || ''; tab = 'plan'; only = ''; mult = 'S';
   cnt = code ? store.get('c:' + code) : null;
   $('#dlg').close();
   if (!code) { draft ||= newDraft(); return render(); }
@@ -128,7 +132,7 @@ addEventListener('hashchange', open);
 
 /* ---------- Anzeige ---------- */
 const nm = id => esc(T.players.find(p => p.id === id)?.name);
-const board = (() => {
+const [board, face, oneDart] = (() => {
   const pt = (r, a) => `${(r * Math.sin(a)).toFixed(1)} ${(-r * Math.cos(a)).toFixed(1)}`, st = Math.PI / 10;
   const seg = (r1, r2, i) => { const a = (i - .5) * st, b = a + st; return `M${pt(r1, a)}L${pt(r2, a)}A${r2} ${r2} 0 0 1 ${pt(r2, b)}L${pt(r1, b)}A${r1} ${r1} 0 0 0 ${pt(r1, a)}Z`; };
   const nums = [20, 1, 18, 4, 13, 6, 10, 15, 2, 17, 3, 19, 7, 16, 8, 11, 14, 9, 12, 5];
@@ -140,7 +144,8 @@ const board = (() => {
   });
   s += '<g fill="none" stroke="#a8a294" stroke-width="1.2"><circle r="97"/><circle r="107"/><circle r="160"/><circle r="170"/></g><circle r="16" fill="#0b7a45"/><circle r="7" fill="#c8202c"/>';
   const dart = (x, y, r, f) => `<g transform="translate(${x} ${y}) rotate(${r})"><path d="M0 0L-9 120L9 130Z" fill="#0006" transform="rotate(-14)"/><path d="M-1.5 0h3v34h-3z" fill="#d9d9d9"/><rect x="-5" y="30" width="10" height="48" rx="3" fill="#8d8f92"/><path d="M-5 38h10M-5 46h10M-5 54h10M-5 62h10M-5 70h10" stroke="#55575a" stroke-width="2"/><path d="M-2.5 78h5v34h-5z" fill="#1c1c1c"/><path d="M0 100L-17 118V146L0 136Z" fill="${f}"/><path d="M0 100L17 118V146L0 136Z" fill="#fff"/></g>`;
-  return `<svg class="disc" viewBox="-226 -226 452 452" aria-hidden="true"><g font-family="BC,Arial Narrow,sans-serif" font-weight="800" font-size="30" fill="#f2e3c2" text-anchor="middle">${s}</g>${dart(-12, -102, 24, '#f5c518')}${dart(3, -101, -20, '#f5c518')}${dart(-2, -104, 2, '#f5c518')}</svg>`;
+  const open = '<svg class="disc" viewBox="-226 -226 452 452" aria-hidden="true">', rings = `<g font-family="BC,Arial Narrow,sans-serif" font-weight="800" font-size="30" fill="#f2e3c2" text-anchor="middle">${s}</g>`;
+  return [`${open}${rings}${dart(-12, -102, 24, '#f5c518')}${dart(3, -101, -20, '#f5c518')}${dart(-2, -104, 2, '#f5c518')}</svg>`, `${open}${rings}</svg>`, `<svg class="fly" viewBox="-60 -6 120 160" aria-hidden="true">${dart(0, 0, -18, '#f5c518')}</svg>`];
 })();
 
 function header() {
@@ -280,7 +285,70 @@ function vTree() {
   return `<div class="w"><section>${P.duels.length ? `<h2>Entscheidungsspiele</h2><p class="mut">Der Sieger kommt ins Halbfinale.</p><div class="boards" style="margin:12px 0 28px">${P.duels.map(m => `<div><h3 style="margin-bottom:8px">${T.advance}. Platz ${P.groups[m.g].name}</h3>${card(m)}</div>`).join('')}</div>` : ''}<h2>K.-o.-Runde</h2><div class="tree">${P.rounds.map(r => `<div class="col"><h3>${r.name}</h3><div>${r.matches.map(card).join('')}</div></div>`).join('')}</div>${P.third ? `<h3 style="margin:18px 0 10px">Spiel um Platz 3</h3><div style="max-width:320px">${card(P.third)}</div>` : ''}</section></div>`;
 }
 
+/* ---------- Auslosung als Show ---------- */
+let show = null, fresh = '', mine = false, audio = null;
+const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const wait = ms => new Promise(ok => setTimeout(ok, ms));
+
+// Ton und Stimme nur auf dem Gerät, das auslost. Beides muss im Tippen selbst freigeschaltet werden.
+function openShow() {
+  if (calm()) return;
+  mine = true;
+  if (!voice.on) return;
+  try { audio ||= new (self.AudioContext || self.webkitAudioContext)(); audio.resume(); } catch { audio = null; }
+  say('Die Auslosung beginnt!');
+}
+function thud(f = 150, len = .16, vol = .7) {
+  if (!audio || !voice.on || !show?.mine) return;
+  const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime;
+  o.type = 'triangle'; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f / 3, t + len);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + len);
+  o.connect(g).connect(audio.destination); o.start(t); o.stop(t + len);
+}
+
+function endShow() {
+  if (!show) return;
+  show = null; tab = 'table'; document.body.classList.remove('showing'); render(); scrollTo(0, 0);
+}
+async function startShow() {
+  const me = show = { draw: T.draw, mine }, live = () => show === me;
+  mine = false; cnt = null; store.set('c:' + code, null); awake(false);
+  const pl = T.players.map(p => p.name), G = P.groups.length, first = P.now.map(m => [m.board, nm(m.a), nm(m.b)]);
+  $('#dlg').close(); $('#head').hidden = true; document.body.classList.add('showing'); scrollTo(0, 0);
+  $('#app').innerHTML = `<div class="show"><div class="stop"><h1>Die Auslosung</h1><button class="btn" data-do="skip">Überspringen</button></div>
+    <div class="stage"><div class="wheel">${face}</div><div class="hit" hidden>${oneDart}</div></div>
+    <p class="reel" aria-live="polite">3</p><p class="to">&nbsp;</p>
+    <div class="pots">${P.groups.map((g, k) => `<div class="pot" data-pot="${k}"><h2>${g.name}</h2><ol>${g.ids.map(() => '<li></li>').join('')}</ol></div>`).join('')}</div></div>`;
+  const reel = $('.reel'), to = $('.to'), wheel = $('.wheel'), hit = $('.hit'); let deg = 0;
+  const pop = (el, c) => { el.classList.remove(c); void el.offsetWidth; el.classList.add(c); };
+  for (const n of [3, 2, 1]) { reel.textContent = n; pop(reel, 'pop'); if (n < 3) thud(420, .09, .3); await wait(750); if (!live()) return; }
+  for (let i = 0; i < pl.length; i++) {
+    const rest = pl.slice(i), g = i % G, pot = $(`[data-pot="${g}"]`), slot = pot.querySelectorAll('li')[Math.floor(i / G)];
+    hit.hidden = true; reel.classList.remove('pop', 'got'); to.innerHTML = '&nbsp;';
+    document.querySelectorAll('.pot').forEach(x => x.classList.toggle('next', x === pot));
+    deg += 540 + Math.random() * 360; wheel.style.transform = `rotate(${deg}deg)`;
+    // Namen rattern erst schnell, dann langsamer. Beim letzten gibt es nichts mehr zu mischen.
+    for (let k = 0, d = 45; d < 230 && rest.length > 1; k++, d *= 1.17) {
+      reel.textContent = [...rest].sort()[k % rest.length]; thud(700, .03, .08); await wait(d); if (!live()) return;
+    }
+    hit.hidden = false; pop(hit, 'in'); await wait(170); if (!live()) return;
+    thud(); pop(wheel.firstElementChild, 'shake');
+    reel.textContent = pl[i]; pop(reel, 'got'); to.textContent = P.groups[g].name;
+    slot.textContent = pl[i]; slot.classList.add('in');
+    if (me.mine) say(`${pl[i]}, ${P.groups[g].name}.`);
+    await wait(1650); if (!live()) return;
+  }
+  document.querySelectorAll('.pot').forEach(x => x.classList.remove('next'));
+  hit.hidden = true; reel.textContent = 'Game on!'; pop(reel, 'got');
+  to.innerHTML = first.map(([b, x, y]) => `Board ${b}: ${x} gegen ${y}`).join('<br>');
+  $('[data-do=skip]').textContent = 'Zu den Gruppen';
+  if (me.mine) say('Game on!');
+  $('.show').insertAdjacentHTML('beforeend', `<div class="conf" aria-hidden="true">${Array.from({ length: 36 }, (_, i) => `<i style="left:${Math.random() * 100}%;background:${['#c8202c', '#4fd08c', '#f2e3c2', '#f5bd1f'][i % 4]};animation-delay:${(Math.random() * 1.2).toFixed(2)}s"></i>`).join('')}</div>`);
+  await wait(9000); if (live()) endShow();
+}
+
 function render() {
+  if (show) { if (T && T.draw === show.draw) return; show = null; document.body.classList.remove('showing'); }
   header();
   const app = $('#app');
   if (!code) return setup();
@@ -365,11 +433,12 @@ const newCode = () => [...crypto.getRandomValues(new Uint8Array(12))].map(b => '
 function start() {
   if ($('#pname').value.trim()) { addNames($('#pname').value); $('#pname').value = ''; }
   if (draft.players.length < MIN) return setup();
+  openShow();
   const c = code || newCode(), t = { ...MODUS, name: 'Dart-Turnier', players: Plan.shuffle(draft.players).map((name, i) => ({ id: 'p' + i, name })), draw: Date.now() };
   if (code) return save('', t);
   store.set('t:' + c, t); store.set('e:' + c, 1); store.set('draft', null);
   if (DB) store.set('p:' + c, { '': t });
-  location.hash = c + '.e'; scrollTo(0, 0);
+  fresh = c; location.hash = c + '.e'; scrollTo(0, 0);
 }
 
 /* ---------- Dialoge ---------- */
@@ -416,7 +485,7 @@ async function send(u) {
 }
 
 const acts = {
-  start, share: dShare, names: dNames, redraw: dRedraw, close: () => $('#dlg').close(),
+  start, skip: endShow, share: dShare, names: dNames, redraw: dRedraw, close: () => $('#dlg').close(),
   new() { location.hash = ''; scrollTo(0, 0); },
   leave() { cnt = null; mult = 'S'; store.set('c:' + code, null); render(); scrollTo(0, 0); },
   voice() {
@@ -447,6 +516,7 @@ const acts = {
     $('#dlg').close();
   },
   doredraw() {
+    openShow();
     const names = Plan.shuffle(T.players.map(p => p.name));
     const { results, ties, live, ...rest } = T;
     save('', { ...rest, ...MODUS, players: names.map((name, i) => ({ id: 'p' + i, name })), draw: Date.now() });

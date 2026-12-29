@@ -108,3 +108,17 @@ body:has(.count) #toast{bottom:auto;top:10px}
 @media(max-width:374px){.pl .v>div{grid-template-columns:repeat(3,36px)}.pl .r b{font-size:46px}}
 .wd{color:var(--lite)!important}.k .wd{display:block;padding:5px 12px 7px;border-top:1px solid var(--bg)}
 .ctop .spk{margin-left:auto}.ctop .spk[aria-pressed=false]{color:var(--mut)}
+
+body.showing{overflow:hidden}
+.show{position:relative;height:100vh;height:100dvh;overflow:hidden;background:var(--red);color:#fff;display:flex;flex-direction:column;align-items:center;padding:12px max(14px,3vw) 16px}
+.stop{align-self:stretch;display:flex;justify-content:space-between;align-items:center;gap:10px}.stop h1{font-size:clamp(28px,5vw,46px)}.stop .btn{background:#8d131d}
+.stage{position:relative;flex:1 1 0;min-height:120px;aspect-ratio:1;max-width:92vw;margin:8px 0}
+.wheel{width:100%;height:100%;transition:transform 1.75s cubic-bezier(.15,.6,.2,1)}.wheel .disc{position:static;translate:none;width:100%;height:100%;display:block}
+.hit{position:absolute;left:50%;top:50%;width:34%;translate:-50% -4%}.hit svg{display:block;width:100%}.hit.in{animation:fly .17s cubic-bezier(.5,0,1,.6)}@keyframes fly{from{transform:translate(120%,190%) scale(2.6);opacity:.2}}
+.shake{animation:shake .28s}@keyframes shake{25%{transform:translate(-5px,4px)}60%{transform:translate(4px,-3px)}}
+.reel{width:100%;text-align:center;font:800 clamp(50px,13vw,104px)/1.05 var(--h);overflow-wrap:anywhere}.reel.pop{animation:pop .5s}.reel.got{color:#ffd84d;animation:pop .4s}@keyframes pop{from{transform:scale(1.7);opacity:.2}}
+.to{font:600 clamp(20px,3.4vw,30px)/1.2 var(--h);min-height:1.2em;text-align:center}
+.pots{width:100%;max-width:900px;display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;margin-top:10px}
+.pot{background:#131211;border-radius:8px;padding:10px 12px 12px;outline:4px solid transparent;transition:outline-color .2s}.pot.next{outline-color:#ffd84d}.pot h2{font-size:clamp(22px,3.6vw,32px);margin-bottom:6px}
+.pot li{height:clamp(30px,4.4vh,46px);margin-top:5px;padding:0 10px;display:flex;align-items:center;background:#262320;border-radius:4px;font:600 clamp(20px,3vw,27px)/1 var(--h);white-space:nowrap;overflow:hidden}.pot li.in{background:var(--green);animation:slot .4s}@keyframes slot{from{transform:translateY(-60px) scale(1.25);opacity:0}}
+.conf{position:absolute;inset:0;pointer-events:none;overflow:hidden}.conf i{position:absolute;top:-30px;width:12px;height:20px;animation:conf 3.2s linear infinite}@keyframes conf{to{transform:translateY(115vh) rotate(720deg)}}
