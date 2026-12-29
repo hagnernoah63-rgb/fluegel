@@ -12,6 +12,20 @@ function context(day) {
   const L = {}; for (let i = -3; i <= 3; i++) L[i] = dayLoad(addDays(day, i));
   return { L, to: [0, 1, 2, 3].find(i => L[i].match), ago: [1, 2].find(i => L[-i].match), week: Object.values(L).filter(x => x.match || x.field).length };
 }
+// Was an einem Tag wirklich hart trainiert wurde, laut Verlauf. Locker laufen und Prävention zählen nicht.
+function trainedOn(d) {
+  const g = new Set();
+  for (const l of S.log) {
+    if (ymd(l.date) !== d) continue;
+    const n = {}, ints = (S.workouts[l.wid]?.blocks || []).filter(b => b.t === 'int').map(b => b.name);
+    for (const it of l.items) {
+      const k = it.ex && it.ex !== 'steig' ? groupOf({ t: 'set', ex: it.ex }) : it.txt && ints.some(x => it.txt.startsWith(x)) ? 'fast' : null;
+      if (k) n[k] = (n[k] || 0) + (it.ex ? it.vals.length : 3);
+    }
+    for (const k of ['fast', 'leg', 'up']) if (n[k] >= 3 || (l.partial && n[k])) g.add(k);
+  }
+  return g;
+}
 // Faktor je Bereich: 1 = voll, 0 = fällt weg
 function factors(day) {
   const { L, to, ago, week } = context(day), f = { leg: 1, nord: 1, fast: 1, up: 1 }, why = []; let easy = 0;
@@ -27,6 +41,10 @@ function factors(day) {
     if (L[-1].field) low({ leg: .67, fast: .67 }, 'Gestern war Mannschaftstraining');
     if (L[-1].power) low({ leg: .67 }, 'Gestern war Krafttraining im Verein');
     if (L[1].field) low({ leg: .67, nord: .67 }, 'Morgen ist Mannschaftstraining');
+    const y = trainedOn(addDays(day, -1)), yy = trainedOn(addDays(day, -2));
+    if (y.has('leg')) low({ leg: .5, fast: .67 }, 'Gestern hast du Beine trainiert');
+    if (y.has('up')) low({ up: .67 }, 'Gestern hast du Oberkörper trainiert');
+    if (y.has('fast') && yy.has('fast')) low({ fast: .67, leg: .67 }, 'Du bist zwei Tage am Stück schnell gelaufen');
     if (S.feel?.date === day) low(S.feel.f, S.feel.label);
     if (week >= 4) low({ fast: .67, up: .75 }, 'Volle Woche mit dem Verein');
   }
@@ -38,6 +56,7 @@ function coachPlan(wid, ev) {
   const base = buildSteps(wid, ev), none = { steps: base, chg: [], why: [] };
   if (!S.set.coach || REST.includes(wid)) return none; // ist schon Erholung
   const day = ev ? (ev.allDay ? ev.start : ymd(ev.start)) : ymd(Date.now()), { f, why, easy, to, calm } = factors(day);
+  if (to !== 0 && focus(wid)[0] !== 'up' && focus(wid).includes('up') && trainedOn(addDays(day, -1)).has('up')) { f.up = 0; why.push(['Gestern hast du Oberkörper trainiert', { up: 0 }]); }
   if (!why.length) return none;
   const cut = (n, k) => k === 0 ? 0 : Math.max(1, Math.floor(n * k + .01)), chg = new Map(), used = new Set();
   const note = (g, a, b) => { used.add(g); if (!chg.has(g)) chg.set(g, []); const t = b ? `${b} statt ${a} Sätze` : 'fällt heute weg'; if (!chg.get(g).includes(t)) chg.get(g).push(t); };
@@ -62,7 +81,7 @@ function coachPlan(wid, ev) {
     steps = [lauf, ...(easy === 1 ? [0, 1, 2].map(r => ({ t: 'set', ex: 'steig', r, n: 3, rest: 60, group: null, gl: '', red: true })) : []), ...steps];
     chg.set('fast', [easy === 1 ? 'nur 10 min locker und 3 Steigerungen, damit du morgen spritzig bist' : 'nur 20 min locker auslaufen']);
   }
-  const reasons = why.filter(([, o]) => Object.keys(o).some(g => used.has(g) && o[g] < 1)).map(([w]) => w);
+  const reasons = [...new Set(why.filter(([, o]) => Object.keys(o).some(g => used.has(g) && o[g] < 1)).map(([w]) => w))];
   return chg.size ? { steps, chg: [...chg].map(([g, t]) => [GNAME[g], t.join(', ')]), why: reasons.length ? reasons : [why[0][0]], calm, to } : none;
 }
 function coachSheet(wid, id) {
@@ -107,7 +126,8 @@ function focus(wid) {
   return out.length ? out : [g.has('nord') ? 'nord' : 'fast'];
 }
 const FNAME = { fast: 'Laufen', leg: 'Beine', up: 'Oberkörper', nord: 'Prävention', easy: 'Lockeres Laufen' };
-const ownOn = (d, id) => eventsOn(d).filter(e => e.id !== id && !isDone(e) && isWorkout(ruleFor(e)));
+let planned = null; // Training, das gleich eingetragen wird: beim Umplanen schon mitrechnen
+const ownOn = (d, id) => [...eventsOn(d), ...(planned && evDay(planned) === d ? [planned] : [])].filter(e => e.id !== id && !isDone(e) && isWorkout(ruleFor(e)));
 // Freie Uhrzeit möglichst nah an der ursprünglichen
 function slotOn(d, e) {
   if (e.allDay) return { start: d, end: addDays(d, Math.round((fromYmd(e.end) - fromYmd(e.start)) / DAY)) };
@@ -157,3 +177,48 @@ function doSkip() {
 }
 const sickNow = () => S.skips.some(s => (s.kind === 'krank' || s.kind === 'weh') && Date.now() - s.at < 3 * DAY);
 const skipList = () => S.skips.length ? `<section class="sk"><h2>Ausgefallen</h2><ul>${[...S.skips].reverse().slice(0, 15).map(s => `<li><b>${esc(s.title)}</b><span>${fmtDay(s.date, { weekday: 'short', day: 'numeric', month: 'short' })} · ${esc(s.why)} · ${s.to ? 'verschoben auf ' + fmtDay(s.to, { weekday: 'short', day: 'numeric', month: 'short' }) : 'gestrichen'}</span></li>`).join('')}</ul></section>` : '';
+
+// ---- Welches Training passt heute? Gerechnet aus den letzten 14 Tagen, dem Kalender und dem, was ansteht ----
+const TMIN = { A: 45, B: 75, C: 50, D: 75, E: 60, F: 35, G: 55 };
+function lastHard() {
+  const today = ymd(Date.now()), out = {}, add = (g, n, what) => { if (!out[g]) out[g] = { n, what }; };
+  for (let n = 0; n < 14; n++) {
+    const d = addDays(today, -n), done = trainedOn(d);
+    for (const g of done) add(g, n, FNAME[g]);
+    const evs = eventsOn(d);
+    for (const e of evs) if (isDone(e) && isWorkout(ruleFor(e)) && !S.log.some(l => l.evId === e.id || ymd(l.date) === d)) for (const g of ruleFor(e) === 'G' ? [] : focus(ruleFor(e))) if (['fast', 'leg', 'up'].includes(g)) add(g, n, FNAME[g]);
+    if (n > 0) { const L = dayLoad(d); if (L.match) { add('fast', n, 'Spiel'); add('leg', n, 'Spiel'); } if (L.field) { add('fast', n, 'Mannschaftstraining'); add('leg', n, 'Mannschaftstraining'); } if (L.power) add('leg', n, 'Krafttraining im Verein'); }
+  }
+  return out;
+}
+const ago = n => n === 0 ? 'heute' : n === 1 ? 'gestern' : n === 2 ? 'vorgestern' : `vor ${n} Tagen`;
+function recap(H = lastHard()) {
+  const days = {}; for (const { n, what } of Object.values(H)) if (n <= 7) (days[n] ||= new Set()).add(what);
+  const t = Object.keys(days).map(Number).sort((a, b) => a - b).slice(0, 2).map(n => `${ago(n)} ${[...days[n]].join(' und ')}`).join(', ');
+  return t ? `Zuletzt: ${t}.` : 'In den letzten Tagen steht nichts Hartes im Verlauf.';
+}
+const fresh2 = (H, g) => !H[g] || H[g].n >= 2; // mindestens ein Tag Pause dazwischen
+const titleFor = wid => S.rules.map(r => r.q).find(q => q && ruleFor({ title: q }) === wid) || S.workouts[wid].name;
+function bestToday(block = []) {
+  const today = ymd(Date.now()), H = lastHard(), { f, to } = factors(today), tom = addDays(today, 1), next = ownOn(tom).flatMap(e => focus(ruleFor(e))), test = eventsOn(tom).some(e => ruleFor(e) === 'TEST');
+  const row = Array.from({ length: 6 }, (_, i) => addDays(today, -i - 1)).filter(d => trainedOn(d).size || dayLoad(d).field || dayLoad(d).power || dayLoad(d).match).length;
+  if (to != null && to <= 1) return { why: to ? 'Morgen ist Spiel, da zählt Frische.' : 'Heute ist Spiel.' };
+  if (row >= 6) return { why: 'Du hast sechs Tage am Stück trainiert. Heute ist Erholung das beste Training.' };
+  const list = Object.keys(TMIN).filter(w => S.workouts[w]).map(wid => {
+    const gs = focus(wid), main = wid === 'G' ? 'run' : gs[0], since = w => { const l = S.log.find(l => l.wid === w); return l ? Math.min(14, (Date.now() - l.date) / DAY) : 14; };
+    if (block.some(g => gs.includes(g)) || (main !== 'run' && (!fresh2(H, main) || f[main] < .67)) || !(main in f || main === 'run')) return null;
+    if (gs.includes('up') && main !== 'up' && !fresh2(H, 'up') && wid === 'D') return null;
+    if ((main === 'fast' && !fresh2(H, 'leg')) || (main === 'leg' && !fresh2(H, 'fast'))) return null; // Sprints und schwere Beine nie direkt hintereinander
+    if (main === 'run' && f.fast === 0) return null;
+    if (test && main !== 'up') return null;
+    const days = Math.min(8, H[main]?.n ?? 8);
+    let sc = main === 'run' ? -1 : // Dauerlauf nur, wenn sonst nichts passt
+      days / 8 + { fast: .1, leg: .05, up: 0 }[main];
+    if (next.includes(main)) sc -= .35;
+    const noUp = gs.includes('up') && main !== 'up' && !fresh2(H, 'up'); if (noUp) sc -= .15;
+    return { wid, main, noUp, days, sc: sc + since(wid) / 14 * .2 };
+  }).filter(Boolean).sort((a, b) => b.sc - a.sc);
+  const b = list[0]; if (!b) return { why: 'Deine Muskeln brauchen heute noch Erholung.' };
+  const why = b.main === 'run' ? 'Für hartes Training ist es noch zu früh, ein ruhiger Dauerlauf passt.' : { fast: 'Deine Beine sind frisch, das ist der richtige Moment für Tempo. Davon lebst du als Flügelspieler.', leg: 'Beine sind wieder dran. Daraus kommt dein Antritt.', up: 'Oberkörper ist wieder dran, und deine Beine können sich erholen.' }[b.main];
+  return { wid: b.wid, main: b.main, why, title: titleFor(b.wid), name: b.noUp ? 'Beine explosiv, ohne Oberkörper' : S.workouts[b.wid].name, min: b.noUp ? 45 : TMIN[b.wid] };
+}

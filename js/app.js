@@ -52,6 +52,7 @@ const acts = {
   del(d) { const e = S.events[d.id]; if (e && !isDone(e) && isWorkout(ruleFor(e))) { skipping = { id: d.id, why: '' }; return sheet(skipSheet); } openId = null; const undo = removeEvent(d.id); render(); vibe(25); toast('Termin gelöscht', () => { undo(); render(); }); },
   skipWhy(d) { skipping.why = d.t; delete skipping.to; document.getElementById('skwhy').value = ''; paintSkip(); },
   skipGo() { const r = doSkip(); closeSheet(); openId = null; render(); vibe(25); if (r) toast(r.text, () => { r.undo(); render(); }); },
+  feelN(d) { if (!sheetOpen()) return openFeel('', +d.n); feel.n = feel.n === +d.n ? 0 : +d.n; feel.pick = null; dlg().querySelectorAll('.scale button').forEach(b => b.setAttribute('aria-pressed', +b.dataset.n === feel.n)); paintFeel(); },
   feel: () => openFeel(), skipFeel: () => openFeel(skipping.why),
   feelChip(d, el) { const on = !feel.chips.delete(d.t); if (on) feel.chips.add(d.t); el.setAttribute('aria-pressed', on); feel.pick = null; paintFeel(); },
   feelPick(d) { feel.pick = d.k; paintFeel(); },
