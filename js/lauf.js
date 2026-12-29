@@ -37,11 +37,22 @@ function parseRun(text) {
   return { km: best.km, sec: best.sec, sure: best.sure, date };
 }
 const loadImg = f => new Promise((ok, no) => { const i = new Image(), u = URL.createObjectURL(f); i.onload = () => { URL.revokeObjectURL(u); ok(i); }; i.onerror = () => { URL.revokeObjectURL(u); no(new Error('Bild')); }; i.src = u; });
+// Himmel, Trikots und andere helle Flächen entfernen: Buchstaben sind klein und berühren den Rand nicht
+function onlyText(o, w, h) {
+  const seen = new Uint8Array(w * h), st = new Int32Array(w * h);
+  for (let s = 0; s < w * h; s++) {
+    if (seen[s] || o[s * 4]) continue;
+    let n = 0, i = 0, x0 = w, x1 = 0, y0 = h, y1 = 0; st[n++] = s; seen[s] = 1;
+    while (i < n) { const p = st[i++], x = p % w, y = (p - x) / w; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+      for (const q of [x && p - 1, x < w - 1 && p + 1, y && p - w, y < h - 1 && p + w]) if (q !== false && q >= 0 && !seen[q] && !o[q * 4] && (q || p === 1 || p === w)) { seen[q] = 1; st[n++] = q; } }
+    if (!x0 || !y0 || x1 === w - 1 || y1 === h - 1 || y1 - y0 > h * .2 || x1 - x0 > w * .3 || n < 6) for (i = 0; i < n; i++) o[st[i] * 4] = o[st[i] * 4 + 1] = o[st[i] * 4 + 2] = 255;
+  }
+}
 function drawn(img, w, gray, flip) {
   const c = document.createElement('canvas'), k = Math.min(gray ? 2 : 1, w / img.naturalWidth), x = c.getContext('2d', { willReadFrequently: gray }); c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k); x.drawImage(img, 0, 0, c.width, c.height);
   if (!gray) return c;
   const d = x.getImageData(0, 0, c.width, c.height), p = d.data; let s = 0; for (let i = 0; i < p.length; i += 4) { const g = Math.max(p[i], p[i + 1], p[i + 2]) * .5 + (p[i] * .3 + p[i + 1] * .59 + p[i + 2] * .11) * .5; p[i] = g; s += g; }
-  if (flip === 'white') { const q = x.getImageData(0, 0, c.width, c.height), o = q.data; x.drawImage(img, 0, 0, c.width, c.height); const v = x.getImageData(0, 0, c.width, c.height).data; for (let i = 0; i < o.length; i += 4) o[i] = o[i + 1] = o[i + 2] = Math.min(v[i], v[i + 1], v[i + 2]) > 215 ? 0 : 255; x.putImageData(q, 0, 0); return c; } // weiße Schrift auf einem Foto
+  if (flip === 'white') { const q = x.getImageData(0, 0, c.width, c.height), o = q.data; x.drawImage(img, 0, 0, c.width, c.height); const v = x.getImageData(0, 0, c.width, c.height).data; for (let i = 0; i < o.length; i += 4) o[i] = o[i + 1] = o[i + 2] = Math.min(v[i], v[i + 1], v[i + 2]) > 215 ? 0 : 255; onlyText(o, c.width, c.height); x.putImageData(q, 0, 0); return c; } // weiße Schrift auf einem Foto
   const inv = (s / (p.length / 4) < 128) !== flip; for (let i = 0; i < p.length; i += 4) { const g = inv ? 255 - p[i] : p[i]; p[i] = p[i + 1] = p[i + 2] = Math.max(0, Math.min(255, (g - 128) * 1.5 + 128)); }
   x.putImageData(d, 0, 0); return c;
 }
@@ -57,7 +68,7 @@ async function readRun(file) {
     const img = await loadImg(file); L.img = drawn(img, 720).toDataURL('image/jpeg', .72); paintLauf();
     let stop; const late = new Promise((_, no) => stop = setTimeout(() => no(new Error('Zeit')), 30000)), wait = x => Promise.race([x, late]); late.catch(() => {});
     const w = await wait(ocr()); let r = null;
-    for (const [size, flip, mode] of [[1100, false, '11'], [1100, 'white', '3'], [1100, false, '3'], [1500, true, '11'], [800, 'white', '11']]) { await wait(w.setParameters({ tessedit_pageseg_mode: mode })); const { data } = await wait(w.recognize(drawn(img, size, true, flip))), n = parseRun(data.text); if (!r || n.sure || (!!n.km + !!n.sec > !!r.km + !!r.sec)) r = { ...n, date: n.date || r?.date || '' }; if (r.sure) break; }
+    for (const [size, flip, mode] of [[1100, false, '11'], [1100, 'white', '3'], [1100, false, '3'], [1500, true, '11'], [1100, 'white', '6'], [800, 'white', '11'], [800, 'white', '3']]) { await wait(w.setParameters({ tessedit_pageseg_mode: mode })); const { data } = await wait(w.recognize(drawn(img, size, true, flip))), n = parseRun(data.text); if (!r || n.sure || (!!n.km + !!n.sec > !!r.km + !!r.sec)) r = { ...n, date: n.date || r?.date || '' }; if (r.sure) break; }
     clearTimeout(stop); if (lauf !== L) return;
     if (r.km) L.km = kmText(r.km); if (r.sec) L.sec = hms(r.sec); if (r.date && !L.fix) L.date = r.date;
     L.state = r.km && r.sec ? (r.sure ? 'ok' : 'check') : 'none';
@@ -121,7 +132,3 @@ function rowRun(e) {
 }
 function fixLauf(id) { const l = S.log.find(x => x.id === id), i = l.items.find(x => x.km) || (l.wid === 'R' ? l.items[0] : {}); openLauf(); Object.assign(lauf, { [l.wid === 'R' ? 'edit' : 'into']: id, km: i.km ? kmText(i.km) : '', sec: i.sec ? hms(i.sec) : '', date: ymd(l.date), hard: !!i.hard }); const L = lauf; paintLauf(); if (l.img) getKv('img:' + id).then(u => { if (lauf === L && u) { L.img = u; paintLauf(); } }); }
 const laufDone = l => l.wid !== 'R' ? (RUNW.includes(l.wid) ? laufBtn() : '') : `${logImg(l)}<p class="hint">Wie war der Lauf?</p><div class="chips">${[['Locker', false], ['Hart', true]].map(([n, h]) => `<button data-a="runHard" data-h="${h ? 1 : ''}" aria-pressed="${!!l.items[0].hard === h}">${n}</button>`).join('')}</div><button class="soft wide" data-a="laufFix" data-id="${esc(l.id)}">${icon('pencil')}Werte ändern</button>`;
-function runStats() {
-  const R = allRuns(), m = monday(ymd(Date.now())), wk = R.filter(r => ymd(r.date) >= m).reduce((s, r) => s + r.km, 0), f = R.filter(r => r.km >= 3).map(r => r.sec / r.km);
-  return `<section class="fm"><h2>Laufen</h2>${R.length ? `<div class="pill p3"><div><b>${kmText(Math.round(wk * 10) / 10)}</b><span>km diese Woche</span></div><div><b>${kmText(Math.max(...R.map(r => r.km)))}</b><span>km am weitesten</span></div><div><b>${f.length ? pace(Math.min(...f)) : '–'}</b><span>bestes Tempo</span></div></div>` : '<p class="hint">Mach einen Screenshot von deinem Lauf und lade ihn hier hoch.</p>'}${laufBtn()}</section>`;
-}

@@ -124,24 +124,6 @@ const TESTS = { '3km': '3 km', '30m': '30 m Sprint', '6x30': '6× 30 m' };
 const num = (n, d = 2) => n.toFixed(d).replace('.', ',');
 const testText = t => t.type === '3km' ? mmss(t.vals[0]) + ' min' : t.type === '30m' ? num(Math.min(...t.vals)) + ' s' : `${num(Math.min(...t.vals))} / ${num(Math.max(...t.vals))} s`;
 const testGoal = (k, ts, best) => k === '3km' ? `unter ${mmss(Math.floor(best * .99))} min` : k === '30m' ? `${num(best - .02)} s` : `langsamster Sprint unter ${num(Math.min(...ts.map(t => Math.max(...t.vals))) - .03)} s`;
-function vHistory() {
-  const tabs = [['form', 'Form'], ['log', 'Workouts'], ['ex', 'Übungen'], ['tests', 'Tests']];
-  let h = histTab === 'form' ? vForm() : '';
-  if (histTab === 'log') h = S.log.map(l => `<button class="hl" data-a="log" data-id="${esc(l.id)}"><span class="wdate"><b>${new Date(l.date).getDate()}</b>${new Date(l.date).toLocaleDateString('de-DE', { month: 'short' })}</span><span class="hm"><b>${esc(l.name)}</b><span>${esc(logText(l))}${l.partial ? ' · Rest folgt' : ''}</span></span>${l.prs?.length ? `<span class="pr">${icon('trophy')}${l.prs.length}</span>` : ''}${icon('chevron-right')}</button>`).join('') || '<p class="hint">Noch kein Workout.</p>', h += skipList();
-  if (histTab === 'ex') h = Object.entries(S.ex).filter(([id, x]) => x.kind !== 'check' && !MOB.includes(id)).map(([id, x]) => {
-    const all = S.log.flatMap(l => l.items.filter(i => i.ex === id && i.vals.length).map(i => ({ ...i, date: l.date }))), last = all[0], best = Math.max(0, ...all.filter(i => i.lvl === x.lvl).flatMap(i => i.vals));
-    const up = last && canLevel(last), goal = last && !up && goalFor(id, last.n || last.vals.length);
-    return `<div class="xr ${up ? 'up' : ''}"><div><button class="xn" data-a="guide" data-x="${esc(id)}"><b>${esc(x.name)}</b>${icon('circle-help')}</button><small>${esc(x.levels[x.lvl] || (x.kind === 'hold' ? `${x.s} s halten` : `Ziel ${x.lo === x.hi ? x.hi : x.lo + '–' + x.hi}`))}</small></div>
-      <div class="xv"><b>${last ? last.vals.join('/') : '–'}</b><small>${best ? 'Bestwert ' + best : 'Noch keine Werte'}</small></div>
-      ${goal ? `<p class="ng">${icon('flag')}<span>Nächstes Mal <b>${goal.vals.join('/')}${x.kind === 'hold' ? ' s' : ''}</b><small>${esc(goal.why)}</small></span></p>` : ''}
-      ${up ? `<button class="go" data-a="level" data-x="${esc(id)}">${icon('chevron-up')}Nächste Stufe! ${esc(x.levels[x.lvl + 1])}</button>` : ''}</div>`;
-  }).join('');
-  if (histTab === 'tests') h = Object.entries(TESTS).map(([k, n]) => {
-    const ts = S.tests.filter(t => t.type === k).sort((a, b) => b.date.localeCompare(a.date)), v = t => Math.min(...t.vals), best = ts.length ? Math.min(...ts.map(v)) : 0;
-    return `<section class="tc"><h2>${n}</h2>${k === '6x30' && ts.length ? '<small>schnellster / langsamster</small>' : ''}${ts.map((t, i) => { const p = ts[i + 1], d = p ? v(t) - v(p) : 0; return `<button data-a="testEdit" data-id="${esc(t.id)}"><span>${fmtDay(t.date, { day: 'numeric', month: 'short', year: 'numeric' })}</span><b>${testText(t)}</b>${v(t) === best ? icon('trophy') : ''}${p && d ? `<em class="${d < 0 ? 'good' : 'bad'}">${d < 0 ? '−' : '+'}${k === '3km' ? mmss(Math.abs(d)) : num(Math.abs(d))}</em>` : ''}</button>`; }).join('') || '<p class="hint">Noch kein Test.</p>'}${ts.length && S.set.goals ? `<p class="ng">${icon('flag')}<span>Nächstes Ziel <b>${testGoal(k, ts, best)}</b></span></p>` : ''}</section>`;
-  }).join('') + `<button class="cta" data-a="test">${icon('plus')}Test eintragen</button>`;
-  return `${topbar('Verlauf')}<div class="tabs">${tabs.map(([k, n]) => `<button data-a="tab" data-t="${k}" aria-pressed="${k === histTab}">${n}</button>`).join('')}</div><div class="hist">${h}</div>`;
-}
 
 // ---- Workout-Modus ----
 function vRun() {
@@ -152,6 +134,7 @@ function vRun() {
   const foot = () => `<footer class="rf">${btn('back', 'undo-2', 'Einen Schritt zurück', A.res.length || T ? '' : 'disabled')}${help}${btn('skip', 'skip-forward', 'Überspringen')}</footer>`;
   const gid = stepGuide(st), help = gid ? `<button class="help" data-a="guide" data-x="${esc(gid)}">${icon('circle-help')}So geht’s</button>` : '';
   const label = s => s.t === 'set' ? `${S.ex[s.ex]?.name}${s.n > 1 ? `, Satz ${s.r + 1}` : ''}` : s.name;
+  if (S.set.bg && isRun(st)) loadClips();
   if (T) {
     const P = T.ph[T.i], nx = T.ph[T.i + 1], rest = T.what === 'rest', b = st.t === 'int' ? st : null, paused = T.left != null, mob = !rest && x && MOB.includes(st.ex);
     return `<div class="run timer ${mob ? 'mob' : ''} ${P.k} ${paused ? 'paused' : ''}">${head}
@@ -175,7 +158,7 @@ function vRun() {
     const s = (k, l, d, u = '') => `<div class="cfg"><span>${l}</span>${btn('cfg', 'minus', l + ' weniger', `data-k="${k}" data-n="${-d}"`)}<b>${k === 's' ? Math.round(st.s / 60) : st[k]}${u}</b>${btn('cfg', 'plus', l + ' mehr', `data-k="${k}" data-n="${d}"`)}</div>`;
     body = `<div class="rx"><h1>${esc(st.name)}</h1><p class="sub">${st.t === 'int' ? `${esc(st.wl)} / ${esc(st.rl)}${st.opt ? ' · optional' : ''}` : 'Auf Zeit'}</p></div>
       <div class="cfgs">${st.t === 'time' ? s('s', 'Minuten', 60) : s('sets', 'Sätze', 1) + s('rounds', 'Runden', 1) + s('work', 'Arbeit', 1, ' s') + s('rest', 'Pause', 5, ' s') + (st.sets > 1 ? s('setRest', 'Satzpause', 15, ' s') : '')}</div>
-      <button class="cta huge" data-a="runStart">${icon('play')}Start</button><button class="soft wide" data-a="sigTest">${icon('volume-2')}Signale testen</button><p class="tip">Lass den Bildschirm an, gesperrt gibt das Handy keine Signale.</p>`;
+      <button class="cta huge" data-a="runStart">${icon('play')}Start</button>${S.set.sound ? bgPick() : ''}`;
   }
   return `<div class="run">${head}${body}${desc}${foot()}</div>`;
 }
@@ -215,7 +198,7 @@ function vSettings() {
       <li>Autorisierte JavaScript-Quelle: <code>${esc(location.origin)}</code></li>
       <li>Autorisierte Weiterleitungs-URI: <code>${esc(redirectUri())}</code></li>
       <li>Client-ID kopieren, oben einfügen, anmelden. Bei „Google hat diese App nicht überprüft“ auf <b>Weiter</b>: Es ist deine eigene App.</li></ol></details></section>
-  <section class="sec"><h2>Verhalten</h2>${sw('sound', 'volume-2', 'Töne', 'Countdown und Timer-Ende')}${sw('voice', 'volume-2', 'Ansagen beim Laufen', 'Sagt Runde und Pause über deine Kopfhörer an')}${sw('vibe', 'vibrate', 'Vibration', 'Nur auf Android, das iPhone erlaubt es Web-Apps nicht')}${sw('coach', 'goal', 'Fußball-Coach', 'Passt Workouts an Spiele und Vereinstraining im Kalender an')}${sw('eat', 'utensils', 'Essen und Trinken', 'Vier Haken am Tag und Tipps rund ums Training')}${sw('goals', 'flag', 'Ziele automatisch steigern', 'Rechnet aus deinen letzten Werten das Ziel für heute')}${sw('purge', 'trash-2', 'Erledigtes aus Kalender löschen', 'Aus: Termine bleiben mit ✅ und Zusammenfassung stehen')}${sw('auto', 'refresh-cw', 'Verbunden bleiben', 'Meldet sich selbst neu bei Google an, wenn der Zugriff abläuft')}${sw('remind', 'bell', 'Erinnerung 10 min vorher', 'Nur solange die App läuft. Neue Termine aus der App erinnern auch über Google Kalender')}</section>
+  <section class="sec"><h2>Verhalten</h2>${sw('sound', 'volume-2', 'Töne', 'Countdown und Timer-Ende')}${sw('bg', 'volume-2', 'Läufe bei gesperrtem Handy', 'Signale laufen weiter, andere Musik pausiert')}${sw('voice', 'volume-2', 'Ansagen beim Laufen', 'Sagt Runde und Pause über deine Kopfhörer an')}${sw('vibe', 'vibrate', 'Vibration', 'Nur auf Android, das iPhone erlaubt es Web-Apps nicht')}${sw('coach', 'goal', 'Fußball-Coach', 'Passt Workouts an Spiele und Vereinstraining im Kalender an')}${sw('eat', 'utensils', 'Essen und Trinken', 'Vier Haken am Tag und Tipps rund ums Training')}${sw('goals', 'flag', 'Ziele automatisch steigern', 'Rechnet aus deinen letzten Werten das Ziel für heute')}${sw('purge', 'trash-2', 'Erledigtes aus Kalender löschen', 'Aus: Termine bleiben mit ✅ und Zusammenfassung stehen')}${sw('auto', 'refresh-cw', 'Verbunden bleiben', 'Meldet sich selbst neu bei Google an, wenn der Zugriff abläuft')}${sw('remind', 'bell', 'Erinnerung 10 min vorher', 'Nur solange die App läuft. Neue Termine aus der App erinnern auch über Google Kalender')}</section>
   <section class="sec"><h2>Termin → Workout</h2><p>Steht der Text im Titel, gilt die Zuordnung. Die oberste passende gewinnt.</p>
     ${S.rules.map((r, i) => `<div class="rule"><input id="rq${i}" data-c="ruleQ" data-i="${i}" value="${esc(r.q)}" aria-label="Text im Titel"><select id="rt${i}" data-c="ruleT" data-i="${i}" aria-label="Ziel">${toOpts(r.to)}</select>${btn('ruleUp', 'chevron-up', 'Nach oben', `data-i="${i}" ${i ? '' : 'disabled'}`)}${btn('ruleDel', 'trash-2', 'Löschen', `data-i="${i}"`)}</div>`).join('')}
     <button class="soft wide" data-a="ruleAdd">${icon('plus')}Zuordnung</button></section>

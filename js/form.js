@@ -54,16 +54,6 @@ function badges() {
     ['Geschmeidig', '10× Mobility', S.log.length - w, 10, 'heart-pulse'], ['Kraftstoff', '10 volle Essenstage', Object.keys(S.food).filter(foodFull).length, 10, 'utensils'], ['Messbar', '3 Tests', S.tests.length, 3, 'timer'],
   ].map(([t, d, n, of, i]) => ({ t, d, n: Math.min(n, of), of, i }));
 }
-function vForm() {
-  const L = level(), R = recovery(), C = cycle(), col = v => v >= 80 ? 'g' : v >= 55 ? 'y' : 'r';
-  return `<section class="lvl"><div class="ln"><b>${L.n}</b><span>Level</span></div><div><h2>${L.title}</h2><i class="track"><i style="width:${L.left / L.need * 100}%"></i></i><small>Noch ${L.need - L.left} Punkte bis Level ${L.n + 1}</small></div></section>
-  <section class="fm"><h2>Erholung</h2>${Object.entries(R).map(([k, v]) => `<div class="rec ${col(v)}"><span>${k}</span><i><i style="width:${v}%"></i></i><b>${v} %</b></div>`).join('')}<p class="hint">Geschätzt aus deinen letzten Einheiten und deiner Tagesform.</p></section>
-  <section class="fm"><h2>Diese Woche</h2><div class="pill ${S.set.eat ? 'p5' : ''}">${weekStats().map(s => `<div class="${s.n >= s.of ? 'ok' : ''}">${icon(s.n >= s.of ? 'check' : s.i)}<b>${s.n}/${s.of}</b><span>${s.t}</span></div>`).join('')}</div>
-    <p class="hint">${C.deload ? 'Entlastungswoche: Nach drei vollen Wochen machst du beim Krafttraining weniger Sätze. Danach bist du stärker.' : `Aufbauwoche ${C.week} von 3. Nach drei vollen Wochen kommt automatisch eine leichtere.`}</p>
-    <button class="soft wide" data-a="start" data-w="J">${icon('play')}7 min Mobility</button></section>
-  ${runStats()}
-  <section class="fm"><h2>Abzeichen</h2><div class="bdg">${badges().map(b => `<div class="${b.n >= b.of ? 'ok' : ''}"><span>${icon(b.i)}</span><b>${b.t}</b><small>${b.d}${b.n < b.of && b.of > 1 ? `<br>${b.n} von ${b.of}` : ''}</small></div>`).join('')}</div></section>`;
-}
 // Mobility läuft ohne Tippen durch
 function mobNext() {
   const A = S.active, n = A && !A.timer && A.steps[A.i]; if (n?.t !== 'set' || !MOB.includes(n.ex)) return;

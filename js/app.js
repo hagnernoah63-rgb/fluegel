@@ -63,7 +63,9 @@ const acts = {
     if (d.now) return startWorkout(r.wid, r.id, true);
     day = ymd(Date.now()); render(); toast(r.msg, () => { r.undo(); render(); });
   },
-  sigTest() { run.go(); say('Los! 1 von 8', 1400); setTimeout(() => { run.rest(); say('Zurücktraben, 20 Sekunden', 1500); }, 3600); },
+  bar(d) { barSel[d.c] = +d.i; render(); }, calGo(d) { calM = Math.min(0, calM + +d.n); render(); }, logMore() { logMax += 20; render(); },
+  bgSet(d) { S.set.bg = !!d.n; save('set'); bgStop(); render(); },
+  sigTest() { if (S.set.bg) return loadClips().then(bgTest); run.go(); say('Los! 1 von 8', 1400); setTimeout(() => { run.rest(); say('Zurücktraben, 20 Sekunden', 1500); }, 3600); },
   add: () => { if (view !== 'today') day = ymd(Date.now()); sheet(addSheet); document.getElementById('add-t').focus(); },
   close: () => { closeSheet(); render(); },
   start(d) { if (S.active) { sheet(() => `${shHead('Es läuft noch ein Workout')}<div class="col"><button class="cta" data-a="resume">Weiter: ${esc(S.active.name)}</button><button class="soft wide danger" data-a="restart" data-w="${esc(d.w)}" data-id="${esc(d.id || '')}">Verwerfen und neu starten</button></div>`); return; } acts.begin(d); },
@@ -80,16 +82,16 @@ const acts = {
   val(d) { const A = S.active; A.val = Math.max(0, A.val + +d.n); const o = document.getElementById('val'); o.textContent = A.val; o.closest('.cnt').classList.toggle('hit', A.val >= (A.steps[A.i].goal ?? Infinity)); if (!calm.matches) o.animate([{ transform: `translateY(${d.n > 0 ? 14 : -14}px)`, opacity: .4 }, { transform: 'none', opacity: 1 }], 140); vibe(10); save('active'); },
   setDone() { const A = S.active, st = A.steps[A.i]; fx.tick(); stepDone({ ex: st.ex, v: S.ex[st.ex].kind === 'check' ? 1 : A.val }); },
   hold() { const st = S.active.steps[S.active.i]; if (MOB.includes(st.ex)) say(S.ex[st.ex].name); startTimer('work', holdPhases(S.ex[st.ex], st.goal || S.ex[st.ex].s)); vibe(25); render(); },
-  runStart() { const st = S.active.steps[S.active.i]; startTimer('work', st.t === 'int' ? intPhases(st) : [{ l: st.name, s: st.s, k: 'work' }]); vibe(25); render(); say(st.t === 'int' ? 'Mach dich bereit' : `${st.name}, ${spoken(st.s)}`); },
+  runStart() { const st = S.active.steps[S.active.i]; startTimer('work', st.t === 'int' ? intPhases(st) : [{ l: st.name, s: st.s, k: 'work' }]); vibe(25); bgStart(); render(); if (!bg) say(st.t === 'int' ? 'Mach dich bereit' : `${st.name}, ${spoken(st.s)}`); },
   cfg(d) { const st = S.active.steps[S.active.i], min = { rest: 0, setRest: 0, s: 60 }[d.k] ?? 1; st[d.k] = Math.max(min, st[d.k] + +d.n); save('active'); render(); },
-  tadd(d) { const T = S.active.timer; T.end += d.n * 1000; T.ph[T.i].s = Math.max(1, T.ph[T.i].s + +d.n); lastSec = null; save('active'); tickTimer(); paintTimer(); },
-  tpause() { hush(); const T = S.active.timer; if (T.left == null) T.left = T.end - Date.now(); else { T.end = Date.now() + T.left; T.left = null; } save('active'); render(); },
+  tadd(d) { const T = S.active.timer; T.end += d.n * 1000; T.ph[T.i].s = Math.max(1, T.ph[T.i].s + +d.n); lastSec = null; save('active'); bgStart(); tickTimer(); paintTimer(); },
+  tpause() { hush(); const T = S.active.timer; if (T.left == null) { T.left = T.end - Date.now(); bgStop(); } else { T.end = Date.now() + T.left; T.left = null; bgStart(); } save('active'); render(); },
   tdone: () => timerFinishEarly(),
   back: () => stepBack(),
   skip() { const A = S.active; if (A.timer?.what === 'rest') return timerFinishEarly(); stepDone({ skip: true }); },
   quit: () => sheet(quitSheet),
   quitSave: () => { closeSheet(); finishWorkout(); },
-  quitDrop: () => { closeSheet(); S.active = null; keepAwake(false); save('active'); go('today'); },
+  quitDrop: () => { closeSheet(); bgStop(); S.active = null; keepAwake(false); save('active'); go('today'); },
   logEvent() {
     const l = finished, id = newId(), end = l.date;
     change({ op: 'create', id, ev: { id, title: '✅ ' + l.name, loc: '', desc: logText(l), allDay: false, start: end - Math.max(60, l.dur) * 1000, end } });
@@ -240,7 +242,7 @@ setInterval(() => {
     if ('Notification' in window && Notification.permission === 'granted') navigator.serviceWorker?.ready.then(r => r.showNotification(msg, { body: [hm(e.start), e.loc].filter(Boolean).join(' · '), icon: 'icons/icon-192.png', tag: e.id })).catch(() => {});
   }
 }, 1000);
-document.addEventListener('visibilitychange', () => { if (document.hidden) return; if (S.active && view === 'run') keepAwake(true); if (audio && audio.state !== 'running') audio.resume().catch(() => {}); sync(); autoRenew(); if (view === 'today' && !sheetOpen()) render(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) return; if (S.active && view === 'run') keepAwake(true); if (bg && !bg.test && bg.el.paused) bgStart(); if (audio && audio.state !== 'running') audio.resume().catch(() => {}); sync(); autoRenew(); if (view === 'today' && !sheetOpen()) render(); });
 addEventListener('online', () => { prepGoogle(); sync(); autoRenew(); }); addEventListener('offline', paintSync);
 
 (async () => {
