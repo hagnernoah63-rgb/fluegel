@@ -117,7 +117,8 @@ function saveLauf() {
   finished = l; go('finish'); fx.win(); confetti();
 }
 // Bilder liegen einzeln im Speicher, damit der Verlauf schnell bleibt
-const putKv = (k, v) => { try { const t = DB.transaction('kv', 'readwrite'); v == null ? t.objectStore('kv').delete(k) : t.objectStore('kv').put(v, k); t.onabort = () => toast('Das Bild passt nicht mehr in den Speicher.'); } catch {} };
+const putKv = (k, v, again) => { try { const t = DB.transaction('kv', 'readwrite'); v == null ? t.objectStore('kv').delete(k) : t.objectStore('kv').put(v, k); t.onabort = () => toast('Das Bild passt nicht mehr in den Speicher.'); } catch { if (!again && !dbOff) reopen().then(() => putKv(k, v, true)); } };
+const allImgs = async () => Object.fromEntries((await Promise.all(S.log.filter(l => l.img).map(async l => ['img:' + l.id, await getKv('img:' + l.id)]))).filter(x => x[1]));
 const getKv = k => new Promise(ok => { try { const r = DB.transaction('kv').objectStore('kv').get(k); r.onsuccess = () => ok(r.result); r.onerror = () => ok(null); } catch { ok(null); } });
 function logImg(l) { if (!l.img) return ''; getKv('img:' + l.id).then(u => { const el = document.getElementById('logimg'); if (el) u ? el.src = u : el.remove(); }); return '<img id="logimg" class="logimg" alt="Screenshot vom Lauf">'; }
 function dropImgs() { try { const st = DB.transaction('kv', 'readwrite').objectStore('kv'), r = st.getAllKeys(); r.onsuccess = () => r.result.forEach(k => { if (String(k).startsWith('img:') && !S.log.some(l => 'img:' + l.id === k)) st.delete(k); }); } catch {} }

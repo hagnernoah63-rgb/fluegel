@@ -18,6 +18,12 @@ function syncBar() {
   if (syncError) return `<div class="note warn" id="sync">${icon('info')}<span>${esc(syncError)}</span><button data-a="sync">Nochmal</button></div>`;
   return `<div id="sync">${syncing && !S.set.synced ? `<div class="note">${icon('refresh-cw', 'spin')}<span>Kalender wird geladen</span></div>` : ''}</div>`;
 }
+// Alle zwei Wochen, wenn genug Neues dazugekommen ist
+function backupCard() {
+  const last = S.set.backup || 0, neu = S.log.filter(l => l.date > last), first = Math.min(...neu.map(l => l.date));
+  if (S.set.demo || neu.length < 5 || Date.now() - Math.max(last, first) < 14 * DAY || Date.now() < (S.set.backupNot || 0)) return '';
+  return `<section class="bk">${icon('shield-check')}<div><b>Sichere deinen Fortschritt</b><p>${neu.length} neue Workouts liegen nur auf diesem Handy.</p><div class="btns"><button class="go" data-a="export">Jetzt sichern</button><button class="soft" data-a="backupLater">Später</button></div></div></section>`;
+}
 function paintSync() { const el = document.getElementById('sync'); if (el) el.outerHTML = syncBar(); }
 const resumeBar = () => S.active && view !== 'run' ? `<button class="resume" data-a="resume">${icon('play')}<span>Weiter: ${esc(S.active.name)}</span>${icon('arrow-right')}</button>` : '';
 
@@ -89,7 +95,7 @@ function vToday() {
     : `<div class="empty">${icon('moon')}<h2>Keine Termine</h2><p>Mit + legst du einen an.</p></div>`;
   return `${topbar(rel)}${syncBar()}${resumeBar()}${evs.length || S.set.connected || S.set.demo ? filterTabs() : ''}
   <nav class="days">${btn('day', 'chevron-left', 'Tag zurück', 'data-n="-1"')}<button class="dlabel" data-a="day" data-n="0">${fmtDay(day)}</button>${btn('day', 'chevron-right', 'Tag vor', 'data-n="1"')}</nav>
-  ${isT && (S.set.connected || S.set.demo) ? feelBtn() : ''}<div class="cols">${isT && (evs.length || S.set.connected || S.set.demo) ? hero() : ''}
+  ${isT ? backupCard() : ''}${isT && (S.set.connected || S.set.demo) ? feelBtn() : ''}<div class="cols">${isT && (evs.length || S.set.connected || S.set.demo) ? hero() : ''}
   <section class="list">${evs.length ? `<div class="bar"><span><b>${done.length} von ${evs.length}</b> erledigt</span><i class="track"><i style="width:${pct}%"></i></i></div>
     <ul>${open.map(row).join('')}${done.map(row).join('')}</ul>` : empty}</section></div>${isT && S.set.eat && (S.set.connected || S.set.demo) ? foodCard() : ''}${isT ? laufBtn() : ''}`;
 }
@@ -202,8 +208,8 @@ function vSettings() {
   <section class="sec"><h2>Termin → Workout</h2><p>Steht der Text im Titel, gilt die Zuordnung. Die oberste passende gewinnt.</p>
     ${S.rules.map((r, i) => `<div class="rule"><input id="rq${i}" data-c="ruleQ" data-i="${i}" value="${esc(r.q)}" aria-label="Text im Titel"><select id="rt${i}" data-c="ruleT" data-i="${i}" aria-label="Ziel">${toOpts(r.to)}</select>${btn('ruleUp', 'chevron-up', 'Nach oben', `data-i="${i}" ${i ? '' : 'disabled'}`)}${btn('ruleDel', 'trash-2', 'Löschen', `data-i="${i}"`)}</div>`).join('')}
     <button class="soft wide" data-a="ruleAdd">${icon('plus')}Zuordnung</button></section>
-  <section class="sec"><h2>Daten</h2><p>Alles liegt nur auf diesem Gerät. Mit Export und Import nimmst du es auf ein anderes mit.</p>
-    <div class="btns"><button class="soft" data-a="export">${icon('download')}Export</button><button class="soft" data-a="import">${icon('upload')}Import</button><input type="file" id="file" accept=".json,application/json" data-c="file" hidden>
+  <section class="sec"><h2>Daten</h2><p>Alles liegt nur auf diesem Handy. Sichern speichert Werte und Lauf-Fotos in eine Datei, am besten in iCloud Drive. ${S.set.backup ? `Zuletzt gesichert: ${fmtDay(ymd(S.set.backup), { day: 'numeric', month: 'long' })}.` : 'Noch nie gesichert.'}</p>
+    <div class="btns"><button class="soft" data-a="export">${icon('download')}Sichern</button><button class="soft" data-a="import">${icon('upload')}Wiederherstellen</button><input type="file" id="file" accept=".json,application/json" data-c="file" hidden>
     ${S.set.demo && !DEMO ? '<button class="soft" data-a="demoOff">Beispieltag beenden</button>' : !on && !S.set.demo ? '<button class="soft" data-a="demo">Beispieltag laden</button>' : ''}</div><p><a href="datenschutz.html">Datenschutz</a></p></section>`;
 }
 

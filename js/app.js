@@ -136,10 +136,13 @@ const acts = {
   ruleAdd: () => { S.rules.unshift({ q: '', to: 'A' }); save('rules'); render(); document.getElementById('rq0').focus(); },
   demo: () => { startDemo(); day = ymd(Date.now()); go('today'); },
   demoOff: () => { S.set.demo = false; S.events = {}; S.days = {}; updateDays(); save('set', 'events'); render(); },
-  export() {
+  async export() {
     if (DEMO) return toast('Export geht erst in der fertigen App.');
-    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([exportJSON()], { type: 'application/json' })); a.download = `fluegel-${ymd(Date.now())}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    const f = new File([exportJSON(await allImgs())], `fluegel-${ymd(Date.now())}.json`, { type: 'application/json' }), ok = () => { S.set.backup = Date.now(); save('set'); render(); toast('Gesichert'); };
+    if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [f] })) try { await navigator.share({ files: [f] }); return ok(); } catch (e) { if (e.name === 'AbortError') return; }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); ok();
   },
+  backupLater() { S.set.backupNot = Date.now() + 7 * DAY; save('set'); render(); },
   import: () => document.getElementById('file').click(),
 };
 const reSheet = () => { const open = [...dlg().querySelectorAll('details')].map(x => x.open); sheet(sheetFn); dlg().querySelectorAll('details').forEach((x, i) => x.open = !!open[i]); };

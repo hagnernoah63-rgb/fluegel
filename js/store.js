@@ -2,7 +2,7 @@
 const KEYS = ['set', 'ex', 'workouts', 'rules', 'events', 'queue', 'log', 'tests', 'days', 'active', 'arch', 'skips', 'feel', 'mood', 'food'];
 const copy = o => JSON.parse(JSON.stringify(o));
 const fresh = () => ({
-  set: { clientId: CONFIG.clientId, sound: true, voice: true, vibe: true, remind: false, auto: true, goals: true, purge: true, coach: true, eat: true, bg: true, ver: 0, hint: '', token: null, synced: 0, connected: false, demo: false },
+  set: { clientId: CONFIG.clientId, sound: true, voice: true, vibe: true, remind: false, auto: true, goals: true, purge: true, coach: true, eat: true, bg: true, backup: 0, ver: 0, hint: '', token: null, synced: 0, connected: false, demo: false },
   ex: copy(EXERCISES), workouts: copy(WORKOUTS), rules: copy(RULES), events: {}, queue: [], log: copy(START_LOG), tests: [], days: {}, active: null, skips: [], feel: null, mood: null, food: {}, arch: {}, // arch: erledigte Termine, die im Kalender gelöscht sind
 });
 let S = fresh(), DB = null;
@@ -24,26 +24,34 @@ async function loadAll() {
     if (S.set.ver < 4) { addNew(); S.set.ver = 4; save('set', 'ex', 'workouts', 'rules'); }
     if (!S.set.clientId) S.set.clientId = CONFIG.clientId;
     navigator.storage?.persist?.().catch(() => {});
-  } catch (e) { console.warn('Speicher nicht verfügbar', e); DB = null; }
+  } catch (e) { console.warn('Speicher nicht verfügbar', e); DB = null; dbOff = true; setTimeout(() => toast('Deine Daten konnten nicht geladen werden. Schließ die App und öffne sie neu.'), 800); }
 }
 // Später dazugekommene Workouts auch auf Geräten mit gespeicherten Einstellungen
 function addNew() {
   for (const k in EXERCISES) S.ex[k] ||= copy(EXERCISES[k]);
   for (const w of ['H', 'I', 'J']) { S.workouts[w] ||= copy(WORKOUTS[w]); if (!S.rules.some(r => r.to === w)) S.rules.unshift(copy(RULES.find(r => r.to === w))); }
 }
+// iPhones trennen den Speicher manchmal, wenn die App im Hintergrund war. Dann neu öffnen und alles Offene nachholen.
+const unsaved = new Set(); let reopening = null, dbOff = false;
 function save(...keys) {
-  if (!DB) return;
+  if (dbOff) return;
+  keys.forEach(k => unsaved.add(k)); writeAll(keys);
+}
+function writeAll(keys, again) {
   try {
     const tx = DB.transaction('kv', 'readwrite'), st = tx.objectStore('kv');
     for (const k of keys) st.put(copy(S[k] ?? null), k);
-    tx.onabort = () => toast('Speichern fehlgeschlagen. Ist der Speicher voll?');
-  } catch (e) { console.warn(e); }
+    tx.oncomplete = () => keys.forEach(k => unsaved.delete(k));
+    tx.onabort = () => tx.error?.name === 'QuotaExceededError' ? toast('Speichern fehlgeschlagen. Der Speicher ist voll.') : again ? lost() : reopen();
+  } catch { again ? lost() : reopen(); }
 }
+const lost = () => toast('Speichern klappt gerade nicht. Schließ die App und öffne sie neu.');
+function reopen() { return reopening ||= openDB().then(d => { DB = d; if (unsaved.size) writeAll([...unsaved], true); }).catch(lost).finally(() => reopening = null); }
 
-function exportJSON() {
+function exportJSON(imgs) {
   const d = { app: 'fluegel', version: 1, date: new Date().toISOString() };
   for (const k of KEYS) if (k !== 'active') d[k] = copy(S[k]);
-  d.set.token = null;
+  d.set.token = null; if (imgs) d.imgs = imgs;
   return JSON.stringify(d, null, 1);
 }
 function importJSON(txt) {
@@ -51,9 +59,10 @@ function importJSON(txt) {
   if (d.app !== 'fluegel' || !Array.isArray(d.log) || !d.ex || !d.workouts || !Array.isArray(d.rules)) throw new Error('Das ist keine Sicherung aus dieser App.');
   // Kalenderdaten bleiben die von diesem Gerät, sie kommen ohnehin von Google
   for (const k of ['ex', 'workouts', 'rules', 'log', 'tests', 'days', 'arch', 'skips', 'food']) if (d[k]) S[k] = d[k];
-  for (const k of ['sound', 'voice', 'vibe', 'remind']) if (k in (d.set || {})) S.set[k] = d.set[k];
+  for (const k of ['sound', 'voice', 'vibe', 'remind', 'goals', 'coach', 'eat', 'bg', 'purge']) if (k in (d.set || {})) S.set[k] = d.set[k];
   if (d.set?.clientId) S.set.clientId = d.set.clientId;
-  addNew();
+  for (const [k, v] of Object.entries(d.imgs || {})) if (k.startsWith('img:') && /^data:image\/jpeg;base64,[\w+/=]+$/.test(v)) putKv(k, v);
+  S.set.backup = Date.now(); addNew();
   save(...KEYS);
 }
 
