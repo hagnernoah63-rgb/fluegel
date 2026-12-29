@@ -5,11 +5,14 @@ let syncing = false, syncAgain = false, syncError = '';
 const hasToken = () => S.set.token && S.set.token.exp > Date.now() + 30e3;
 const redirectUri = () => location.origin + location.pathname.replace(/index\.html$/, '');
 
+let lastTry = 0, owed = 0; // owed: Änderungen, die auf die Anmeldung gewartet haben
+const paused = () => S.set.connected && !S.set.demo && (!hasToken() || !navigator.onLine);
+const wait = t => paused() ? t + '. In Google erst nach „Jetzt übertragen“' : t;
 function setToken(r) {
   if (r.scope && !r.scope.includes('calendar.events')) { toast('Bitte bei Google das Häkchen für den Kalender setzen.'); return; }
   if (S.set.demo) { S.set.demo = false; S.events = {}; S.queue = []; S.days = {}; S.arch = {}; }
   S.set.token = { v: r.access_token, exp: Date.now() + (+r.expires_in || 3600) * 1000 };
-  S.set.connected = true;
+  S.set.connected = true; lastTry = 0; owed = S.queue.length;
   save('set', 'events', 'queue', 'days', 'arch');
   render(); sync();
 }
@@ -24,12 +27,14 @@ async function connect() {
   if (DEMO) return toast('In der Vorschau gibt es nur Beispieltermine.');
   if (!S.set.clientId) { go('settings'); return toast('Trag zuerst deine Client-ID ein.'); }
   if (!navigator.onLine) return toast('Du bist offline. Deine Änderungen sind gemerkt.');
+  if (lastTry && Date.now() - lastTry < 3 * 6e4) return connectRedirect(false); // das Fenster hat eben nicht geklappt, also der direkte Weg
+  lastTry = Date.now();
   try {
     if (!gisReady) { await loadGis(); gisReady = true; }
     google.accounts.oauth2.initTokenClient({
       client_id: S.set.clientId, scope: SCOPE,
       callback: r => r.error ? toast('Anmeldung abgelehnt: ' + r.error) : setToken(r),
-      error_callback: e => toast(e.type === 'popup_failed_to_open' ? 'Popup blockiert. Nimm in den Einstellungen „Ohne Popup anmelden“.' : 'Anmeldung abgebrochen.'),
+      error_callback: e => e.type === 'popup_failed_to_open' ? connectRedirect(false) : toast('Das hat nicht geklappt. Tippe einfach noch einmal.'),
     }).requestAccessToken({ prompt: S.set.connected ? '' : 'select_account' });
   } catch { toast('Google ist gerade nicht erreichbar.'); }
 }
@@ -187,6 +192,7 @@ async function sync() {
     } while (page);
     S.set.hint = mail || S.set.hint; S.events = { ...got, ...S.arch }; S.queue.forEach(applyOp);
     S.set.synced = Date.now(); save('events', 'set'); updateDays();
+    if (owed && !S.queue.length) { toast(owed === 1 ? '1 Änderung ist jetzt in Google' : `${owed} Änderungen sind jetzt in Google`); owed = 0; }
   } catch (e) {
     S.queue.forEach(q => delete q.busy);
     syncError = e.setup ? 'Google Calendar API ist noch nicht aktiviert (Schritt 2 der Anleitung).' : e.status && e.status !== 401 ? e.message : '';

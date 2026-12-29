@@ -175,7 +175,7 @@ function doSkip() {
   const rec = { id, date: evDay(e), title: cleanTitle(e.title), why: why.trim(), kind: p.kind, to: to || null, from: S.skips.find(s => s.id === id)?.from ?? e.start, at: Date.now() };
   S.skips.push(rec); S.skips = S.skips.slice(-60); save('skips'); let back;
   if (o) { change({ op: 'move', id, allDay: e.allDay, start: o.start, end: o.end }); back = () => change({ op: 'move', id, allDay: e.allDay, ...old }); } else back = removeEvent(id);
-  return { text: o ? `Verschoben auf ${fmtDay(to, { weekday: 'long' })}${e.allDay ? '' : ', ' + hm(o.start)}` : 'Workout gelöscht', undo: () => { S.skips = S.skips.filter(s => s !== rec); save('skips'); back(); } };
+  return { text: o ? `Verschoben auf ${fmtDay(to, { weekday: 'long' })}${e.allDay ? '' : ', ' + hm(o.start)}` : wait('Workout gelöscht'), undo: () => { S.skips = S.skips.filter(s => s !== rec); save('skips'); back(); } };
 }
 const sickNow = () => S.skips.some(s => (s.kind === 'krank' || s.kind === 'weh') && Date.now() - s.at < 3 * DAY);
 const skipList = () => S.skips.length ? `<section class="sk"><h2>Ausgefallen</h2><ul>${[...S.skips].reverse().slice(0, 15).map(s => `<li><b>${esc(s.title)}</b><span>${fmtDay(s.date, { weekday: 'short', day: 'numeric', month: 'short' })} · ${esc(s.why)} · ${s.to ? 'verschoben auf ' + fmtDay(s.to, { weekday: 'short', day: 'numeric', month: 'short' }) : 'gestrichen'}</span></li>`).join('')}</ul></section>` : '';
