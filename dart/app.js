@@ -197,8 +197,8 @@ function vCount(m, { l, st }) {
   return `<div class="count">${head}<div class="keys ${mult}">${range(1, 20).map(k).join('')}${k(25)}${k(0)}<button class="kd" data-mult="D" aria-pressed="${mult === 'D'}">DOUBLE</button><button class="kt" data-mult="T" aria-pressed="${mult === 'T'}">TRIPLE</button><button class="ku" data-do="undo" aria-label="Letzten Dart zurücknehmen" ${l.d.length ? '' : 'disabled'}>${ICO.undo}</button></div></div>`;
 }
 
-// Ansage über die Sprachausgabe des Handys, nur auf dem Gerät, das gerade zählt
-const voice = { on: store.get('voice') !== 0 };
+// Ansage über die Sprachausgabe des Handys, nur auf dem Gerät, das gerade zählt. Aus, bis jemand den Lautsprecher antippt.
+const voice = { on: store.get('say') === 1 };
 function say(t) {
   if (!voice.on || !t || !self.speechSynthesis) return;
   try {
@@ -290,16 +290,14 @@ let show = null, fresh = '', mine = false, audio = null;
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const wait = ms => new Promise(ok => setTimeout(ok, ms));
 
-// Ton und Stimme nur auf dem Gerät, das auslost. Beides muss im Tippen selbst freigeschaltet werden.
+// Geräusche nur auf dem Gerät, das auslost. Sie müssen im Tippen selbst freigeschaltet werden.
 function openShow() {
   if (calm()) return;
   mine = true;
-  if (!voice.on) return;
   try { audio ||= new (self.AudioContext || self.webkitAudioContext)(); audio.resume(); } catch { audio = null; }
-  say('Die Auslosung beginnt!');
 }
 function thud(f = 150, len = .16, vol = .7) {
-  if (!audio || !voice.on || !show?.mine) return;
+  if (!audio || !show?.mine) return;
   const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime;
   o.type = 'triangle'; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f / 3, t + len);
   g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + len);
@@ -335,14 +333,12 @@ async function startShow() {
     thud(); pop(wheel.firstElementChild, 'shake');
     reel.textContent = pl[i]; pop(reel, 'got'); to.textContent = P.groups[g].name;
     slot.textContent = pl[i]; slot.classList.add('in');
-    if (me.mine) say(`${pl[i]}, ${P.groups[g].name}.`);
     await wait(1650); if (!live()) return;
   }
   document.querySelectorAll('.pot').forEach(x => x.classList.remove('next'));
   hit.hidden = true; reel.textContent = 'Game on!'; pop(reel, 'got');
   to.innerHTML = first.map(([b, x, y]) => `Board ${b}: ${x} gegen ${y}`).join('<br>');
   $('[data-do=skip]').textContent = 'Zu den Gruppen';
-  if (me.mine) say('Game on!');
   $('.show').insertAdjacentHTML('beforeend', `<div class="conf" aria-hidden="true">${Array.from({ length: 36 }, (_, i) => `<i style="left:${Math.random() * 100}%;background:${['#c8202c', '#4fd08c', '#f2e3c2', '#f5bd1f'][i % 4]};animation-delay:${(Math.random() * 1.2).toFixed(2)}s"></i>`).join('')}</div>`);
   await wait(9000); if (live()) endShow();
 }
@@ -489,7 +485,7 @@ const acts = {
   new() { location.hash = ''; scrollTo(0, 0); },
   leave() { cnt = null; mult = 'S'; store.set('c:' + code, null); render(); scrollTo(0, 0); },
   voice() {
-    voice.on = !voice.on; store.set('voice', voice.on ? 1 : 0); render();
+    voice.on = !voice.on; store.set('say', voice.on ? 1 : 0); render();
     if (voice.on) say('Ansage an.'); else self.speechSynthesis?.cancel();
   },
   undo() {
