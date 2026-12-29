@@ -21,7 +21,15 @@ const EXERCISES = {
   flieg: { name: 'Fliegender Sprint', kind: 'check', levels: [], lvl: 0, tip: '20 m Anlauf, dann 20 m Vollgas' },
   pendel: { name: 'Pendelsprint 5-10-5', kind: 'check', levels: [], lvl: 0 },
   steig: { name: 'Steigerungslauf 80 m', kind: 'check', levels: [], lvl: 0, tip: 'Langsam anfangen, letzte 20 m fast Vollgas, zurückgehen' },
+  mhuef: { name: 'Hüftbeuger dehnen', kind: 'hold', s: 30, side: 'Seite', levels: [], lvl: 0, tip: 'Po anspannen, Becken nach vorne schieben' },
+  mhock: { name: 'Tiefe Hocke', kind: 'hold', s: 40, levels: [], lvl: 0, tip: 'Fersen am Boden, Knie nach außen' },
+  mkatze: { name: 'Katze-Kuh', kind: 'hold', s: 40, levels: [], lvl: 0, tip: 'Langsam im Atemrhythmus' },
+  mkobra: { name: 'Kobra', kind: 'hold', s: 30, levels: [], lvl: 0, tip: 'Hüfte bleibt am Boden' },
+  mham: { name: 'Beinrückseite dehnen', kind: 'hold', s: 30, side: 'Bein', levels: [], lvl: 0, tip: 'Sanft, es darf nur leicht ziehen' },
+  mquad: { name: 'Oberschenkel vorne dehnen', kind: 'hold', s: 30, side: 'Bein', levels: [], lvl: 0, tip: 'Knie zusammen, Po anspannen' },
+  mwade: { name: 'Wade dehnen', kind: 'hold', s: 30, side: 'Bein', levels: [], lvl: 0, tip: 'Hintere Ferse am Boden' },
 };
+const MOB = ['mhuef', 'mhock', 'mkatze', 'mkobra', 'mham', 'mquad', 'mwade']; // Beweglichkeit: keine Steigerung, kein harter Reiz
 
 // Blöcke: sets (mehrere Übungen = Supersatz), circuit, int (Intervalle), time (Zeit), include (Teil eines anderen Workouts)
 // plan: welche Zahl aus "14.01. → 4/3" in der Termin-Beschreibung die Satzzahl setzt
@@ -68,10 +76,12 @@ const WORKOUTS = {
     { t: 'circuit', ex: ['nordic', 'copen', 'einbein', 'plank', 'seit'], sets: 3, rest: 60 },
   ] },
   I: { name: 'Erholungslauf', icon: 'footprints', blocks: [{ t: 'time', name: 'Erholungslauf', s: 1500, run: true }] },
+  J: { name: 'Mobility', icon: 'heart-pulse', blocks: [{ t: 'circuit', ex: ['mkatze', 'mkobra', 'mhuef', 'mhock', 'mham', 'mquad', 'mwade'], sets: 1, rest: 0 }] },
 };
 
 // Erste passende Regel gewinnt. to: Workout-Buchstabe, TEST oder VEREIN
 const RULES = [
+  ['Mobility', 'J'],
   ['Erholungslauf', 'I'],
   ['Auslaufen + Prävention', 'H'],
   ['Calisthenics Oberkörper + Prävention', 'A'], ['Calisthenics: Beine explosiv + Oberkörper', 'B'],

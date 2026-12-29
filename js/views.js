@@ -1,5 +1,5 @@
 // Alle Bildschirme als HTML-Funktionen
-let filter = 'all', view = 'today', day = ymd(Date.now()), openId = null, histTab = 'log';
+let filter = 'all', view = 'today', day = ymd(Date.now()), openId = null, histTab = 'form';
 const btn = (a, ic, label, attr = '', cls = '') => `<button class="ib ${cls}" data-a="${a}" ${attr} aria-label="${esc(label)}">${icon(ic)}</button>`;
 const RING = 2 * Math.PI * 140;
 
@@ -125,10 +125,10 @@ const num = (n, d = 2) => n.toFixed(d).replace('.', ',');
 const testText = t => t.type === '3km' ? mmss(t.vals[0]) + ' min' : t.type === '30m' ? num(Math.min(...t.vals)) + ' s' : `${num(Math.min(...t.vals))} / ${num(Math.max(...t.vals))} s`;
 const testGoal = (k, ts, best) => k === '3km' ? `unter ${mmss(Math.floor(best * .99))} min` : k === '30m' ? `${num(best - .02)} s` : `langsamster Sprint unter ${num(Math.min(...ts.map(t => Math.max(...t.vals))) - .03)} s`;
 function vHistory() {
-  const tabs = [['log', 'Workouts'], ['ex', 'Übungen'], ['tests', 'Tests']];
-  let h = '';
+  const tabs = [['form', 'Form'], ['log', 'Workouts'], ['ex', 'Übungen'], ['tests', 'Tests']];
+  let h = histTab === 'form' ? vForm() : '';
   if (histTab === 'log') h = S.log.map(l => `<button class="hl" data-a="log" data-id="${esc(l.id)}"><span class="wdate"><b>${new Date(l.date).getDate()}</b>${new Date(l.date).toLocaleDateString('de-DE', { month: 'short' })}</span><span class="hm"><b>${esc(l.name)}</b><span>${esc(logText(l))}${l.partial ? ' · Rest folgt' : ''}</span></span>${l.prs?.length ? `<span class="pr">${icon('trophy')}${l.prs.length}</span>` : ''}${icon('chevron-right')}</button>`).join('') || '<p class="hint">Noch kein Workout.</p>', h += skipList();
-  if (histTab === 'ex') h = Object.entries(S.ex).filter(([, x]) => x.kind !== 'check').map(([id, x]) => {
+  if (histTab === 'ex') h = Object.entries(S.ex).filter(([id, x]) => x.kind !== 'check' && !MOB.includes(id)).map(([id, x]) => {
     const all = S.log.flatMap(l => l.items.filter(i => i.ex === id && i.vals.length).map(i => ({ ...i, date: l.date }))), last = all[0], best = Math.max(0, ...all.filter(i => i.lvl === x.lvl).flatMap(i => i.vals));
     const up = last && canLevel(last), goal = last && !up && goalFor(id, last.n || last.vals.length);
     return `<div class="xr ${up ? 'up' : ''}"><div><button class="xn" data-a="guide" data-x="${esc(id)}"><b>${esc(x.name)}</b>${icon('circle-help')}</button><small>${esc(x.levels[x.lvl] || (x.kind === 'hold' ? `${x.s} s halten` : `Ziel ${x.lo === x.hi ? x.hi : x.lo + '–' + x.hi}`))}</small></div>
@@ -153,9 +153,9 @@ function vRun() {
   const gid = stepGuide(st), help = gid ? `<button class="help" data-a="guide" data-x="${esc(gid)}">${icon('circle-help')}So geht’s</button>` : '';
   const label = s => s.t === 'set' ? `${S.ex[s.ex]?.name}${s.n > 1 ? `, Satz ${s.r + 1}` : ''}` : s.name;
   if (T) {
-    const P = T.ph[T.i], nx = T.ph[T.i + 1], rest = T.what === 'rest', b = st.t === 'int' ? st : null, paused = T.left != null;
-    return `<div class="run timer ${P.k} ${paused ? 'paused' : ''}">${head}
-      <h1>${esc(rest ? 'Pause' : P.l)}</h1><p class="sub">${rest ? '' : b && P.r ? `Runde ${P.r}/${b.rounds}${b.sets > 1 ? ` · Satz ${P.s1}/${b.sets}` : ''}` : esc(x ? x.name : st.name)}&nbsp;</p>
+    const P = T.ph[T.i], nx = T.ph[T.i + 1], rest = T.what === 'rest', b = st.t === 'int' ? st : null, paused = T.left != null, mob = !rest && x && MOB.includes(st.ex);
+    return `<div class="run timer ${mob ? 'mob' : ''} ${P.k} ${paused ? 'paused' : ''}">${head}
+      <h1>${esc(rest ? 'Pause' : mob ? x.name : P.l)}</h1><p class="sub">${rest ? '' : b && P.r ? `Runde ${P.r}/${b.rounds}${b.sets > 1 ? ` · Satz ${P.s1}/${b.sets}` : ''}` : esc(mob ? P.l : x ? x.name : st.name)}&nbsp;</p>${mob ? svgFig(st.ex, 0, `id="fig" data-g="${st.ex}" aria-hidden="true"`) : ''}
       <div class="ring"><svg viewBox="0 0 300 300"><circle class="rb" cx="150" cy="150" r="140"/><circle class="rfill" id="ring" cx="150" cy="150" r="140" stroke-dasharray="${RING}" stroke-dashoffset="${RING}"/></svg><div id="tsec" role="timer"></div></div>
       <p class="upnext">${rest ? `Gleich: <b>${esc(label(st))}</b>` : nx ? `Danach: <b>${esc(nx.l)}</b> ${secs(nx.s)}` : '&nbsp;'}</p>
       <div class="tb">${rest ? `<button class="soft" data-a="tadd" data-n="-15">−15 s</button><button class="cta" data-a="tdone">Weiter</button><button class="soft" data-a="tadd" data-n="15">+15 s</button>`
@@ -164,9 +164,9 @@ function vRun() {
   let body;
   if (st.t === 'set') {
     const last = lastVals(st.ex), lvl = x.levels[x.lvl], alt = x.alt ? x.alt[st.r % x.alt.length] : '', dots = Array.from({ length: st.n }, (_, i) => `<i class="${i < st.r ? 'd' : i === st.r ? 'c' : ''}"></i>`).join('');
-    const grp = st.group ? `<div class="grp"><span>${st.gl}</span>${st.group.map(id => `<b class="${id === st.ex ? 'c' : ''}">${esc(S.ex[id].name)}</b>`).join('')}</div>` : '';
+    const grp = st.group && !MOB.includes(st.ex) ? `<div class="grp"><span>${st.gl}</span>${st.group.map(id => `<b class="${id === st.ex ? 'c' : ''}">${esc(S.ex[id].name)}</b>`).join('')}</div>` : '';
     body = `<div class="rx">${grp}<h1>${esc(x.name)}</h1><p class="sub">${[lvl, alt, x.side && x.kind === 'reps' ? 'pro ' + x.side : ''].filter(Boolean).map(esc).join(' · ')}</p>
-      <div class="dots">${dots}<span>${st.gl === 'Zirkel' && st.group ? 'Runde' : 'Satz'} ${st.r + 1} von ${st.n}</span></div></div>`;
+      <div class="dots">${MOB.includes(st.ex) ? `<span>Übung ${st.group ? st.group.indexOf(st.ex) + 1 : 1} von ${st.group?.length || 1}, läuft von selbst weiter</span>` : dots}<span ${MOB.includes(st.ex) ? 'hidden' : ''}>${st.gl === 'Zirkel' && st.group ? 'Runde' : 'Satz'} ${st.r + 1} von ${st.n}</span></div></div>`;
     if (x.kind === 'reps') body += `<div class="cnt ${A.val >= (st.goal ?? Infinity) ? 'hit' : ''}">${btn('val', 'minus', 'Weniger', 'data-n="-1"')}<div><output id="val">${A.val}</output>${st.goal != null ? `<span class="goal">${icon('flag')}Ziel heute: ${st.goal}</span>` : ''}<small>${last ? `Zuletzt ${last.join('/')}` : `Bereich ${x.lo === x.hi ? x.hi : x.lo + '–' + x.hi}`}</small></div>${btn('val', 'plus', 'Mehr', 'data-n="1"')}</div>
       ${st.up && !A.res.some(r => r.ex === st.ex) ? `<button class="soft wide lvup" data-a="levelRun" data-x="${esc(st.ex)}">${icon('chevron-up')}Nächste Stufe: ${esc(x.levels[x.lvl + 1])}</button>` : `<p class="tip">${esc(st.why || x.tip || '')}</p>`}<button class="cta huge" data-a="setDone">${icon('check')}Satz fertig</button>`;
     else if (x.kind === 'hold') body += `<div class="cnt hold"><div><output>${st.goal || x.s}</output><small>Sekunden${x.side ? ' pro ' + x.side : ''}</small></div></div><p class="tip">${esc(st.why || x.tip || '')}</p><button class="cta huge" data-a="hold">${icon('play')}Start</button>`;
@@ -187,6 +187,7 @@ function vFinish() {
   return `<div class="win"><div class="burst">${icon('trophy')}</div><h1>Workout geschafft!</h1><p>${esc(l.name)}</p>
     <div class="stats"><div><b>${mmss(l.dur)}</b><span>Dauer</span></div>${reps ? `<div><b>${reps}</b><span>Wiederholungen</span></div>` : ''}<div class="${l.prs.length ? 'hot' : ''}"><b>${l.prs.length}</b><span>${l.prs.length === 1 ? 'Rekord' : 'Rekorde'}</span></div></div>
     <div class="bigstreak">${icon('flame')}<b>${n}</b> ${n === 1 ? 'Tag' : 'Tage'} am Stück</div>
+    <div class="xp"><b>+${xpOf(l)} Punkte</b><span>Level ${level().n} · ${level().title}</span><i class="track"><i style="width:${level().left / level().need * 100}%"></i></i></div>
     ${l.prs.map(p => `<div class="prr">${icon('trophy')}<span>${esc(p.name)}</span><b>${p.v} ${p.u}</b><small>vorher ${p.old}</small></div>`).join('')}
     ${ups.map(it => `<div class="prr lv">${icon('chevron-up')}<span>${esc(it.name)}<small>Nächste Stufe!</small></span><button class="go" data-a="level" data-x="${esc(it.ex)}">${esc(S.ex[it.ex].levels[it.lvl + 1])}</button></div>`).join('')}
     ${gi.length ? `<div class="goals">${icon('flag')}<b>${hit} von ${gi.length}</b> Zielen geschafft</div>` : ''}

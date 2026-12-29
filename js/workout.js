@@ -91,7 +91,7 @@ const CAP = { sprungk: 6, nordic: 10, nordic6: 8, copen: 40, einbein: 60, plank:
 const sum = a => a.reduce((x, y) => x + y, 0);
 const history4 = id => S.log.flatMap(l => l.items.filter(i => i.ex === id && i.lvl === S.ex[id].lvl && i.vals.length).map(i => ({ ...i, date: l.date }))).sort((a, b) => b.date - a.date);
 function goalFor(id, n, calm) {
-  const x = S.ex[id]; if (!x || x.kind === 'check' || !S.set.goals) return null;
+  const x = S.ex[id]; if (!x || x.kind === 'check' || MOB.includes(id) || !S.set.goals) return null;
   const [a, b] = history4(id), all = v => Array(n).fill(v);
   if (x.kind === 'hold') {
     if (!a) return { vals: all(x.s), why: 'Startwert' };
@@ -178,13 +178,13 @@ function tickTimer() {
     }
     T.end += T.ph[T.i].s * 1000;
   }
-  if (moved) { const P = T.ph[T.i], f = loud ? run : fx; P.k === 'work' ? f.go() : f.rest(); if (loud) sayPhase(P, st); lastSec = null; save('active'); if (view === 'run') render(); }
+  if (moved) { const P = T.ph[T.i], f = loud ? run : fx; P.k === 'work' ? f.go() : f.rest(); if (loud) sayPhase(P, st); else if (st.t === 'set' && MOB.includes(st.ex) && P.k === 'ready') say(P.l, 500); lastSec = null; save('active'); if (view === 'run') render(); }
   const sec = Math.ceil((T.end - now) / 1000);
   if (sec !== lastSec) { if (sec <= 3 && sec > 0 && lastSec != null) (loud ? run : fx).count(); else if (loud && sec === 10 && lastSec != null && T.ph[T.i].s >= 40) { run.soon(); say('Noch 10 Sekunden', 500); } lastSec = sec; }
 }
 function timerWorkDone() {
   const st = S.active.steps[S.active.i];
-  if (st.t === 'set') return stepDone({ ex: st.ex, v: st.goal || S.ex[st.ex].s });
+  if (st.t === 'set') { stepDone({ ex: st.ex, v: st.goal || S.ex[st.ex].s }); return mobNext(); }
   if (st.t === 'int') return stepDone({ txt: st.name + ' ' + (st.sets > 1 ? st.sets + '×' : '') + st.rounds + '×' });
   stepDone({ txt: `${st.name} ${Math.round(st.s / 60)} min` });
 }

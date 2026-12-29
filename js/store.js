@@ -1,9 +1,9 @@
 // Lokaler Speicher (IndexedDB). S ist der komplette App-Zustand im Arbeitsspeicher.
-const KEYS = ['set', 'ex', 'workouts', 'rules', 'events', 'queue', 'log', 'tests', 'days', 'active', 'arch', 'skips', 'feel'];
+const KEYS = ['set', 'ex', 'workouts', 'rules', 'events', 'queue', 'log', 'tests', 'days', 'active', 'arch', 'skips', 'feel', 'mood'];
 const copy = o => JSON.parse(JSON.stringify(o));
 const fresh = () => ({
   set: { clientId: CONFIG.clientId, sound: true, voice: true, vibe: true, remind: false, auto: true, goals: true, purge: true, coach: true, ver: 0, hint: '', token: null, synced: 0, connected: false, demo: false },
-  ex: copy(EXERCISES), workouts: copy(WORKOUTS), rules: copy(RULES), events: {}, queue: [], log: copy(START_LOG), tests: [], days: {}, active: null, skips: [], feel: null, arch: {}, // arch: erledigte Termine, die im Kalender gelöscht sind
+  ex: copy(EXERCISES), workouts: copy(WORKOUTS), rules: copy(RULES), events: {}, queue: [], log: copy(START_LOG), tests: [], days: {}, active: null, skips: [], feel: null, mood: null, arch: {}, // arch: erledigte Termine, die im Kalender gelöscht sind
 });
 let S = fresh(), DB = null;
 
@@ -21,14 +21,15 @@ async function loadAll() {
       tx.oncomplete = ok; tx.onerror = () => no(tx.error);
     });
     S.set = { ...fresh().set, ...S.set };
-    if (S.set.ver < 3) { addNew(); S.set.ver = 3; save('set', 'workouts', 'rules'); }
+    if (S.set.ver < 4) { addNew(); S.set.ver = 4; save('set', 'ex', 'workouts', 'rules'); }
     if (!S.set.clientId) S.set.clientId = CONFIG.clientId;
     navigator.storage?.persist?.().catch(() => {});
   } catch (e) { console.warn('Speicher nicht verfügbar', e); DB = null; }
 }
 // Später dazugekommene Workouts auch auf Geräten mit gespeicherten Einstellungen
 function addNew() {
-  for (const w of ['H', 'I']) { S.workouts[w] ||= copy(WORKOUTS[w]); if (!S.rules.some(r => r.to === w)) S.rules.unshift(copy(RULES.find(r => r.to === w))); }
+  for (const k in EXERCISES) S.ex[k] ||= copy(EXERCISES[k]);
+  for (const w of ['H', 'I', 'J']) { S.workouts[w] ||= copy(WORKOUTS[w]); if (!S.rules.some(r => r.to === w)) S.rules.unshift(copy(RULES.find(r => r.to === w))); }
 }
 function save(...keys) {
   if (!DB) return;

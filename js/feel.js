@@ -18,10 +18,10 @@ function sense(text) {
     run: yes(/lauf|jogg|joggen/), noRun: no(/lauf|jogg/), fit: yes(fit), mins: mins ? Math.min(60, Math.max(10, +mins[1])) : 0,
   };
 }
-const REST = ['H', 'I']; // Erholungs-Workouts
+const REST = ['H', 'I', 'J']; // Erholungs-Workouts
 let feel = null; // { n, chips, text, pick, time }
 const FSCALE = ['Gar nicht', 'Platt', 'Okay', 'Gut', 'Top'];
-const FCHIPS = ['Muskelkater Beine', 'Muskelkater Oberkörper', 'Wenig Zeit', 'Schmerzen', 'Krank'];
+const FCHIPS = ['Muskelkater Beine', 'Muskelkater Oberkörper', 'Schlecht geschlafen', 'Wenig Zeit', 'Schmerzen', 'Krank'];
 const feelText = () => [...feel.chips, feel.text.trim()].filter(Boolean).join(', ');
 const feelWhy = () => feelText() || (!feel.n ? '' : feel.n <= 2 ? `Müde (${feel.n} von 5)` : `Gefühl ${feel.n} von 5`);
 const plannedToday = () => ownOn(ymd(Date.now())).filter(e => !REST.includes(ruleFor(e)));
@@ -32,6 +32,7 @@ function feelPlan(txt = feelText(), n = feel?.n || 0) {
   const H = lastHard(), top = bestToday(s.sore ? [...(s.up || !s.legs ? ['up'] : []), ...(s.legs || !s.up ? ['leg', 'fast'] : [])] : []), best = top.wid && { k: 'best', t: top.name, d: `${top.min} min, passt zu deinem letzten Training`, min: top.min, title: top.title, wid: top.wid };
   const O = {
     rest: { k: 'rest', t: 'Ruhetag', d: 'Schlafen, trinken, gut essen. Dabei wirst du auch besser.' },
+    mob: { k: 'mob', t: 'Mobility, 7 min', d: 'Dehnen und Beweglichkeit, geht auch abends', min: 10, title: 'Mobility', wid: 'J' },
     plan: { k: 'plan', t: 'Wie geplant', d: names },
     light: { k: 'light', t: 'Geplantes, aber leichter', d: `${names} mit weniger Sätzen` },
     upper: { k: 'upper', t: 'Oberkörper statt Beine', d: 'Deine Beine erholen sich, du trainierst trotzdem', min: 45, title: 'Calisthenics Oberkörper + Prävention', wid: 'A' },
@@ -41,7 +42,7 @@ function feelPlan(txt = feelText(), n = feel?.n || 0) {
   if (s.sick) return out('Krank wird nicht trainiert, auch nicht locker. Steig wieder ein, wenn du einen Tag lang keine Beschwerden mehr hast.', [O.rest]);
   if (s.pain) return out('Schmerzen sind etwas anderes als Muskelkater. Heute Pause. Wird es nicht besser, lass es anschauen.', [O.rest]);
   if (L.match) return out('Heute ist Spiel, da kommt nichts dazu. Wärm dich länger auf und sag dem Trainer, wie es dir geht.', [O.rest]);
-  if (n === 1) return out('Eine 1 heißt: Dein Körper will Pause. Morgen schauen wir neu.', [O.rest, !s.noRun && { k: 'run', t: 'Nur kurz an die Luft, 15 min', d: 'Spazieren oder ganz langsam laufen', min: 15, title: 'Erholungslauf', wid: 'I' }]);
+  if (n === 1) return out('Eine 1 heißt: Dein Körper will Pause. Morgen schauen wir neu.', [O.rest, O.mob, !s.noRun && { k: 'run', t: 'Nur kurz an die Luft, 15 min', d: 'Spazieren oder ganz langsam laufen', min: 15, title: 'Erholungslauf', wid: 'I' }]);
   let min = s.mins || (s.strong && s.sore ? 20 : s.tired && s.sore ? 20 : s.time ? 20 : s.tired || s.sore ? 25 : 30); if (next.match) min = Math.min(min, 15);
   const run = { k: 'run', t: `Lockerer Lauf, ${min} min`, d: 'So langsam, dass du dich dabei unterhalten kannst', min, title: 'Erholungslauf', wid: 'I' };
   const weak = s.sore || s.tired, yest = addDays(today, -1), upNear = [yest, today, addDays(today, 1)].some(d => ownOn(d).some(e => focus(ruleFor(e)).includes('up'))) || S.log.some(l => ymd(l.date) >= yest && l.items.some(i => UPPER.includes(i.ex)));
@@ -51,7 +52,7 @@ function feelPlan(txt = feelText(), n = feel?.n || 0) {
   const soft = n === 3;
   if (!weak && !s.time && (nothing || (soft && !s.run) || (s.fit && !s.run) || (!heard.length && /trainier|training|workout|was soll|normal|passt schon|okay|(^|\s)ok(\s|$)/i.test(txt)))) {
     const lr = s.noRun ? null : run, okBest = best && !(s.noRun && ['fast', 'run'].includes(top.main)) ? (soft ? { ...best, soft, d: `Etwas kürzer als sonst, passt zu deinem letzten Training` } : best) : null, tail = soft ? ' Bei einer 3 machst du etwas weniger Sätze.' : n === 5 ? ' Bei einer 5 darfst du heute Gas geben.' : '';
-    if (S.log.some(l => ymd(l.date) === today) || Object.values(H).some(h => h.n === 0)) return out('Du hast heute schon trainiert. Das reicht, stark wirst du in der Pause danach.', [O.rest, own.length && O.plan]);
+    if (S.log.some(l => ymd(l.date) === today && l.wid !== 'J') || Object.values(H).some(h => h.n === 0)) return out('Du hast heute schon trainiert. Das reicht, stark wirst du in der Pause danach.', [O.rest, O.mob, own.length && O.plan]);
     if (own.length) {
       const g = own.flatMap(e => ruleFor(e) === 'G' ? [] : focus(ruleFor(e)).slice(0, 1)), bad = g.find(x => !fresh2(H, x)), cut = own.some(e => coachPlan(ruleFor(e), e).chg.length);
       if (!bad || (okBest && own.some(e => ruleFor(e) === top.wid)) || !okBest) return out(`${recap(H)} Dein Plan passt dazu${cut ? ', ich habe ihn dir nur etwas gekürzt' : ''}.${tail}`, [soft && O.light, O.plan, okBest && !own.some(e => ruleFor(e) === top.wid) && okBest, lr]);
@@ -60,9 +61,9 @@ function feelPlan(txt = feelText(), n = feel?.n || 0) {
     return okBest ? out(`${recap(H)} ${top.why}${tail}`, [okBest, lr, O.rest]) : out(`${recap(H)} ${top.wid ? 'Ohne Laufen ist heute eine Pause am besten.' : top.why}`, [lr, O.rest]);
   }
   const easy = own.length && (s.strong && s.sore ? null : O.light);
-  if (s.noRun) return out('Dann ohne Laufen. Gönn dir Erholung oder mach dein Training kürzer.', [O.rest, easy, canUp]);
+  if (s.noRun) return out('Dann ohne Laufen. Gönn dir Erholung oder mach dein Training kürzer.', [O.rest, O.mob, easy, canUp]);
   const why = s.sore ? `${s.strong ? 'Starker ' : ''}Muskelkater heißt: deine Muskeln bauen gerade auf. Locker bewegen tut gut, hartes Training nicht.${s.legs || s.strong ? ' Wird es beim Laufen schlimmer, geh ein Stück oder hör auf.' : ''}` : s.tired ? 'Du bist müde, also heute nichts Hartes. Ein ruhiger Lauf bringt den Kreislauf in Schwung und kostet wenig Kraft.' : s.time ? 'Kurz und locker ist besser als gar nichts.' : s.run ? 'Klar, ein lockerer Lauf passt heute.' : 'Das habe ich nicht genau verstanden. Tippe oben an, was passt, oder nimm einen der Vorschläge.';
-  return out(why + (next.match ? ' Morgen ist Spiel, deshalb ganz kurz.' : ''), [run, easy, canUp, !canUp && !s.strong && !s.tired && !next.match && (s.sore ? s.up && !s.legs : !s.run) && best, O.rest, !weak && own.length && O.plan]);
+  return out(why + (next.match ? ' Morgen ist Spiel, deshalb ganz kurz.' : ''), [run, easy, canUp, !canUp && !s.strong && !s.tired && !next.match && (s.sore ? s.up && !s.legs : !s.run) && best, weak && O.mob, O.rest, !weak && own.length && O.plan]);
 }
 // Freie Uhrzeit heute: am liebsten die vom ersetzten Workout
 function feelTime(min) {
@@ -88,7 +89,7 @@ const paintFeel = () => { const el = document.getElementById('fplan'); if (el) e
 function openFeel(text = '', n = 0) { feel = { n, chips: new Set(FCHIPS.includes(text) ? [text] : []), text: FCHIPS.includes(text) ? '' : text, pick: null, time: '' }; sheet(feelSheet); }
 function doFeel(now) {
   const p = feelPlan(), o = feelPick(p), text = feelWhy(), back = [], oldFeel = S.feel, today = ymd(Date.now());
-  S.feel = null;
+  S.feel = null; S.mood = { date: today, n: feel.n || 0, leg: p.s.sore && (p.s.legs || !p.s.up), up: p.s.sore && (p.s.up || !p.s.legs) }; save('mood');
   if (o.k === 'light') {
     const f = { leg: 1, nord: 1, fast: .67, up: 1 }; if (p.s.tired || !p.s.sore) Object.assign(f, { leg: .67, nord: .67, fast: .5, up: .67 });
     if (p.s.sore && (p.s.legs || !p.s.up)) Object.assign(f, { leg: .34, nord: .34, fast: .5 }); if (p.s.sore && (p.s.up || !p.s.legs)) f.up = .5;

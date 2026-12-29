@@ -46,6 +46,7 @@ function factors(day) {
     if (y.has('up')) low({ up: .67 }, 'Gestern hast du Oberkörper trainiert');
     if (y.has('fast') && yy.has('fast')) low({ fast: .67, leg: .67 }, 'Du bist zwei Tage am Stück schnell gelaufen');
     if (S.feel?.date === day) low(S.feel.f, S.feel.label);
+    if (deloadOn(day)) low({ leg: .67, nord: .67, up: .67 }, 'Entlastungswoche nach drei vollen Wochen');
     if (week >= 4) low({ fast: .67, up: .75 }, 'Volle Woche mit dem Verein');
   }
   return { f, why, easy, to, calm: to <= 2 || ago === 1 || S.feel?.date === day }; // nur rund ums Spiel nicht steigern
@@ -122,10 +123,11 @@ const evDay = e => e.allDay ? e.start : ymd(e.start);
 // Worum es im Workout geht. Nordics zählen nur, wenn sonst nichts drin ist.
 function focus(wid) {
   if (wid === 'I') return ['easy'];
+  if (wid === 'J') return ['mob'];
   const st = buildSteps(wid), g = new Set(st.filter(s => s.t !== 'time').map(groupOf)), out = ['fast', 'leg', 'up'].filter(x => g.has(x));
   return out.length ? out : [g.has('nord') ? 'nord' : 'fast'];
 }
-const FNAME = { fast: 'Laufen', leg: 'Beine', up: 'Oberkörper', nord: 'Prävention', easy: 'Lockeres Laufen' };
+const FNAME = { fast: 'Laufen', leg: 'Beine', up: 'Oberkörper', nord: 'Prävention', easy: 'Lockeres Laufen', mob: 'Mobility' };
 let planned = null; // Training, das gleich eingetragen wird: beim Umplanen schon mitrechnen
 const ownOn = (d, id) => [...eventsOn(d), ...(planned && evDay(planned) === d ? [planned] : [])].filter(e => e.id !== id && !isDone(e) && isWorkout(ruleFor(e)));
 // Freie Uhrzeit möglichst nah an der ursprünglichen

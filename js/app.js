@@ -78,7 +78,7 @@ const acts = {
   // Workout
   val(d) { const A = S.active; A.val = Math.max(0, A.val + +d.n); const o = document.getElementById('val'); o.textContent = A.val; o.closest('.cnt').classList.toggle('hit', A.val >= (A.steps[A.i].goal ?? Infinity)); if (!calm.matches) o.animate([{ transform: `translateY(${d.n > 0 ? 14 : -14}px)`, opacity: .4 }, { transform: 'none', opacity: 1 }], 140); vibe(10); save('active'); },
   setDone() { const A = S.active, st = A.steps[A.i]; fx.tick(); stepDone({ ex: st.ex, v: S.ex[st.ex].kind === 'check' ? 1 : A.val }); },
-  hold() { const st = S.active.steps[S.active.i]; startTimer('work', holdPhases(S.ex[st.ex], st.goal || S.ex[st.ex].s)); vibe(25); render(); },
+  hold() { const st = S.active.steps[S.active.i]; if (MOB.includes(st.ex)) say(S.ex[st.ex].name); startTimer('work', holdPhases(S.ex[st.ex], st.goal || S.ex[st.ex].s)); vibe(25); render(); },
   runStart() { const st = S.active.steps[S.active.i]; startTimer('work', st.t === 'int' ? intPhases(st) : [{ l: st.name, s: st.s, k: 'work' }]); vibe(25); render(); say(st.t === 'int' ? 'Mach dich bereit' : `${st.name}, ${spoken(st.s)}`); },
   cfg(d) { const st = S.active.steps[S.active.i], min = { rest: 0, setRest: 0, s: 60 }[d.k] ?? 1; st[d.k] = Math.max(min, st[d.k] + +d.n); save('active'); render(); },
   tadd(d) { const T = S.active.timer; T.end += d.n * 1000; T.ph[T.i].s = Math.max(1, T.ph[T.i].s + +d.n); lastSec = null; save('active'); tickTimer(); paintTimer(); },
