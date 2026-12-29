@@ -91,7 +91,7 @@ function vToday() {
   <nav class="days">${btn('day', 'chevron-left', 'Tag zurück', 'data-n="-1"')}<button class="dlabel" data-a="day" data-n="0">${fmtDay(day)}</button>${btn('day', 'chevron-right', 'Tag vor', 'data-n="1"')}</nav>
   ${isT && (S.set.connected || S.set.demo) ? feelBtn() : ''}<div class="cols">${isT && (evs.length || S.set.connected || S.set.demo) ? hero() : ''}
   <section class="list">${evs.length ? `<div class="bar"><span><b>${done.length} von ${evs.length}</b> erledigt</span><i class="track"><i style="width:${pct}%"></i></i></div>
-    <ul>${open.map(row).join('')}${done.map(row).join('')}</ul>` : empty}</section></div>${isT && S.set.eat && (S.set.connected || S.set.demo) ? foodCard() : ''}`;
+    <ul>${open.map(row).join('')}${done.map(row).join('')}</ul>` : empty}</section></div>${isT && S.set.eat && (S.set.connected || S.set.demo) ? foodCard() : ''}${isT ? laufBtn() : ''}`;
 }
 function vWeek() {
   const today = ymd(Date.now());

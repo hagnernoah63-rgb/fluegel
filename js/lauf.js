@@ -4,6 +4,16 @@ const pace = s => `${Math.floor(Math.round(s) / 60)}:${pad(Math.round(s) % 60)}`
 const hms = s => s >= 3600 ? `${Math.floor(s / 3600)}:${pad(Math.floor(s % 3600 / 60))}:${pad(s % 60)}` : mmss(s);
 const kmText = k => k.toLocaleString('de-DE', { maximumFractionDigits: 2 });
 const toSec = t => { const p = String(t).trim().split(':').map(Number); return p.length > 1 && p.length < 4 && p.every(n => n >= 0) && p.slice(1).every(n => n < 60) ? p.reduce((a, b) => a * 60 + b, 0) : NaN; };
+// Eingetippte Zeit: 28:30, 28.30, 28,30, 28, 28 min, 1:02:30, 1 h 2 min
+function timeIn(t) {
+  t = String(t).toLowerCase().trim(); let m;
+  if (m = t.match(/^(?:(\d+)\s*(?:h|std)\w*\.?\s*)?(?:(\d+)\s*(?:m|min)\w*\.?\s*)?(?:(\d+)\s*(?:s|sek)?\w*\.?)?$/)) if (m[1] || m[2]) return (+m[1] || 0) * 3600 + (+m[2] || 0) * 60 + (m[1] && !m[2] ? (+m[3] || 0) * 60 : +m[3] || 0);
+  if (/^\d+[.,]\d$/.test(t)) return Math.round(+t.replace(',', '.') * 60); // 28,5 = 28 und eine halbe Minute
+  t = t.replace(/[^\d:.,;' ]/g, '').trim().replace(/[.,;' ]+/g, ':').replace(/:+$/, '');
+  if (/^\d{1,3}$/.test(t)) return t * 60;
+  return toSec(t);
+}
+const kmIn = t => +(String(t).replace(',', '.').match(/\d+(\.\d+)?/) || [0])[0];
 // Zahlen finden, die zusammenpassen: Strecke × Tempo = Zeit. So ist egal, wie die App aufgebaut ist.
 function parseRun(text) {
   const t = text.replace(/[|]/g, ' ').replace(/(\d)\s*([:.,])\s*(?=\d)/g, '$1$2'), kms = [], times = [];
@@ -54,8 +64,9 @@ async function readRun(file) {
   if (lauf === L) paintLauf();
 }
 const LSTATE = { read: 'Ich lese deinen Screenshot … Beim ersten Mal dauert es etwas länger.', ok: 'Gelesen! Schau kurz, ob alles stimmt.', check: 'Ich bin mir nicht ganz sicher. Bitte prüfe Strecke und Zeit.', none: 'Das konnte ich nicht lesen. Trag Strecke und Zeit bitte selbst ein.', bad: 'Das Bild lässt sich nicht öffnen. Nimm am besten einen Screenshot.', net: 'Für das erste Lesen brauchst du Internet. Du kannst die Werte auch selbst eintragen.' };
-const laufVals = () => { const km = +String(lauf.km).replace(',', '.'), sec = toSec(lauf.sec); return km > 0 && km < 100 && sec > 0 ? { km, sec } : null; };
-const paceLine = () => { const v = laufVals(); return v ? `Tempo: ${pace(v.sec / v.km)} min/km` : 'Zeit so eintragen: 28:30 oder 1:02:30'; };
+const laufVals = () => { const km = kmIn(lauf.km), sec = timeIn(lauf.sec); return km > 0 && km < 100 && sec > 0 ? { km, sec } : null; };
+const paceLine = () => { const v = laufVals(); return v ? `${kmText(v.km)} km in ${hms(v.sec)}, Tempo ${pace(v.sec / v.km)} min/km` : 'Zeit in Minuten und Sekunden, z. B. 28:30'; };
+function laufErr(msg, id) { const p = document.getElementById('lpace'); if (p) { p.textContent = msg; p.classList.add('err'); } document.getElementById(id)?.focus(); vibe(40); }
 const laufSheet = () => `${shHead('Lauf eintragen')}<label class="cta pick ${lauf.state === 'read' ? 'busy' : ''}">${icon('upload')}${lauf.img ? 'Anderes Bild wählen' : 'Screenshot auswählen'}<input type="file" accept="image/*" data-c="runImg" ${lauf.state === 'read' ? 'disabled' : ''}></label>
   ${lauf.state ? `<p class="lst ${lauf.state}" role="status">${LSTATE[lauf.state]}</p>` : '<p class="hint">Am besten die Übersicht deines Laufs, auf der Strecke, Zeit und Tempo stehen. Das Bild bleibt auf deinem Handy.</p>'}
   <form data-f="lauf"><div class="two ${lauf.img ? 'three' : ''}">${lauf.img ? `<img class="limg" src="${lauf.img}" alt="Dein Screenshot">` : ''}<label class="fld">Kilometer<input id="l-km" inputmode="decimal" autocomplete="off" placeholder="5,2" value="${esc(lauf.km)}"></label><label class="fld">Zeit<input id="l-sec" inputmode="text" autocomplete="off" placeholder="28:30" value="${esc(lauf.sec)}"></label></div>
@@ -68,10 +79,10 @@ function openLauf() { lauf = { km: '', sec: '', date: ymd(Date.now()), hard: fal
 const RUNW = ['C', 'D', 'E', 'F', 'G', 'I'];
 const allRuns = () => S.log.flatMap(l => l.items.filter(i => i.km).map(i => ({ ...i, date: l.date, id: l.id })));
 function saveLauf() {
-  const v = laufVals(); if (!v) return toast('Bitte Kilometer und Zeit eintragen, z. B. 5,2 und 28:30');
-  const p = v.sec / v.km; if (p < 140 || p > 1200) return toast(`${pace(p)} min/km kann nicht stimmen. Prüfe Strecke und Zeit.`);
+  const v = laufVals(); if (!v) return kmIn(lauf.km) > 0 ? laufErr('Es fehlt noch die Zeit, z. B. 28:30', 'l-sec') : laufErr('Es fehlen noch die Kilometer, z. B. 5,2', 'l-km');
+  const p = v.sec / v.km; if (p < 140 || p > 1500) return laufErr(`${pace(p)} min pro km kann nicht stimmen. Prüfe Strecke und Zeit.`, 'l-sec');
   const today = ymd(Date.now()), date = lauf.date && lauf.date <= today ? lauf.date : today, old = allRuns(), item = { txt: `Lauf ${kmText(v.km)} km in ${hms(v.sec)} (${pace(p)} min/km)`, vals: [], ...v, ...(lauf.hard ? { hard: true } : {}) };
-  if (old.some(r => ymd(r.date) === date && r.km === v.km && r.sec === v.sec)) return toast('Diesen Lauf hast du schon eingetragen.');
+  if (old.some(r => ymd(r.date) === date && r.km === v.km && r.sec === v.sec)) return laufErr('Diesen Lauf hast du schon eingetragen.', 'l-km');
   const same = S.log.find(l => ymd(l.date) === date && RUNW.includes(l.wid) && !l.items.some(i => i.km)); let l = same;
   if (same) same.items.push(item);
   else {

@@ -26,6 +26,7 @@ let toastT;
 function toast(msg, undo) {
   const t = document.getElementById('toast');
   t.innerHTML = `<span>${esc(msg)}</span>${undo ? '<button>Rückgängig</button>' : ''}`;
+  try { t.popover = 'manual'; if (t.matches(':popover-open')) t.hidePopover(); if (sheetOpen()) t.showPopover(); } catch {} // sonst liegt die Meldung hinter einem offenen Fenster
   t.className = 'on'; if (undo) t.querySelector('button').onclick = () => { t.className = ''; undo(); };
   clearTimeout(toastT); toastT = setTimeout(() => t.className = '', undo ? 6000 : 4000);
 }
@@ -202,7 +203,7 @@ document.addEventListener('click', e => {
 });
 document.addEventListener('change', e => { const el = e.target.closest('[data-c]'); if (el) changes[el.dataset.c]?.(el.dataset, el); });
 document.addEventListener('input', e => {
-  if (/^l-/.test(e.target.id) && lauf) { lauf[e.target.id.slice(2)] = e.target.value; const p = document.getElementById('lpace'); if (p) p.textContent = paceLine(); return; }
+  if (/^l-/.test(e.target.id) && lauf) { lauf[e.target.id.slice(2)] = e.target.value; const p = document.getElementById('lpace'); if (p) { p.textContent = paceLine(); p.classList.remove('err'); } return; }
   if (e.target.id === 'fwhy') { feel.text = e.target.value; feel.pick = null; return paintFeel(); }
   if (e.target.id === 'ftime') { feel.time = e.target.value; return; }
   if (e.target.id === 'skwhy') { skipping.why = e.target.value; delete skipping.to; paintSkip(); } });
