@@ -14,6 +14,7 @@ function syncBar() {
   if (!S.set.connected) return '<div id="sync"></div>';
   const q = S.queue.length, w = q ? `${q} ${q === 1 ? 'Änderung wartet' : 'Änderungen warten'}` : '';
   if (!navigator.onLine) return `<div class="note" id="sync">${icon('cloud-off')}<span>Offline. ${w || 'Alles bleibt nutzbar.'}</span></div>`;
+  if (!hasToken() && q) return `<section class="bk pend" id="sync">${icon('refresh-cw')}<div><b>${q === 1 ? '1 Änderung fehlt' : q + ' Änderungen fehlen'} noch in Google</b><p>Dein Google Kalender zeigt bis dahin den alten Stand.</p><button class="go" data-a="connect">Jetzt übertragen</button></div></section>`;
   if (!hasToken()) return `<div class="note warn" id="sync">${icon('refresh-cw')}<span>Kalender pausiert. ${w}</span><button data-a="connect">Fortsetzen</button></div>`;
   if (syncError) return `<div class="note warn" id="sync">${icon('info')}<span>${esc(syncError)}</span><button data-a="sync">Nochmal</button></div>`;
   return `<div id="sync">${syncing && !S.set.synced ? `<div class="note">${icon('refresh-cw', 'spin')}<span>Kalender wird geladen</span></div>` : ''}</div>`;
@@ -182,7 +183,7 @@ function vFinish() {
     ${gi.length ? `<div class="goals">${icon('flag')}<b>${hit} von ${gi.length}</b> Zielen geschafft</div>` : ''}
     <ul class="sum">${l.items.map(it => `<li class="${goalHit(it) ? 'ok' : ''}">${it.txt ? esc(it.txt) : `<span>${goalHit(it) ? icon('check') : ''}${esc(it.name)}${nextGoal(it) ? `<small>Nächstes Mal: ${esc(nextGoal(it))}</small>` : ''}</span><b>${esc(it.kind === 'check' ? it.vals.length + '×' : it.vals.join('/') + (it.kind === 'hold' ? ' s' : ''))}</b>`}</li>`).join('')}</ul>
     ${laufDone(l)}
-    ${l.evId ? `<p class="hint">${icon(S.set.demo ? 'info' : 'calendar')}${S.set.demo ? 'Im Beispieltag abgehakt, mit Zusammenfassung in der Beschreibung.' : S.arch[l.evId] ? 'Erledigt. Der Termin wird aus deinem Kalender gelöscht, deine Werte bleiben im Verlauf.' : S.queue.length ? 'Termin abgehakt. Google bekommt es, sobald du verbunden bist.' : 'Termin im Kalender abgehakt, Zusammenfassung angehängt.'}</p>` : `<button class="soft wide" data-a="logEvent">${icon('calendar-plus')}In den Kalender eintragen</button>`}
+    ${l.evId ? `<p class="hint">${icon(S.set.demo ? 'info' : 'calendar')}${S.set.demo ? 'Im Beispieltag abgehakt, mit Zusammenfassung in der Beschreibung.' : S.arch[l.evId] ? (paused() ? 'Erledigt. In Google verschwindet der Termin erst, wenn du auf Heute „Jetzt übertragen“ tippst.' : 'Erledigt. Der Termin wird aus deinem Kalender gelöscht, deine Werte bleiben im Verlauf.') : S.queue.length ? 'Termin abgehakt. Google bekommt es, sobald du verbunden bist.' : 'Termin im Kalender abgehakt, Zusammenfassung angehängt.'}</p>` : `<button class="soft wide" data-a="logEvent">${icon('calendar-plus')}In den Kalender eintragen</button>`}
     <button class="cta huge" data-a="go" data-v="today">Fertig</button></div>`;
 }
 

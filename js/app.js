@@ -42,7 +42,7 @@ const acts = {
     v ? fx.tick() : fx.untick();
     el.closest('.row')?.classList.toggle('pop', v);
     const flip = x => { x ? completeEvent(d.id) : reopenEvent(d.id); render(); };
-    setTimeout(() => { flip(v); if (v) toast(S.set.purge && !S.set.demo ? 'Erledigt und aus dem Kalender gelöscht' : 'Erledigt!', () => flip(false)); }, v && !calm.matches ? 330 : 0);
+    setTimeout(() => { flip(v); if (v) toast(S.set.purge && !S.set.demo ? (paused() ? wait('Erledigt') : 'Erledigt, wird aus dem Kalender gelöscht') : 'Erledigt!', () => flip(false)); }, v && !calm.matches ? 330 : 0);
   },
   move(d) {
     const e = S.events[d.id], o = { start: e.start, end: e.end }, to = addDays(ymd(Date.now()), 1), days = Math.round((fromYmd(to) - fromYmd(e.allDay ? e.start : ymd(e.start))) / DAY);
@@ -50,7 +50,7 @@ const acts = {
     change({ op: 'move', id: d.id, allDay: e.allDay, start: sh(e.start), end: sh(e.end) }); openId = null; render();
     toast('Auf morgen verschoben', () => { change({ op: 'move', id: d.id, allDay: e.allDay, ...o }); render(); });
   },
-  del(d) { const e = S.events[d.id]; if (e && !isDone(e) && isWorkout(ruleFor(e))) { skipping = { id: d.id, why: '' }; return sheet(skipSheet); } openId = null; const undo = removeEvent(d.id); render(); vibe(25); toast('Termin gelöscht', () => { undo(); render(); }); },
+  del(d) { const e = S.events[d.id]; if (e && !isDone(e) && isWorkout(ruleFor(e))) { skipping = { id: d.id, why: '' }; return sheet(skipSheet); } openId = null; const undo = removeEvent(d.id); render(); vibe(25); toast(wait('Termin gelöscht'), () => { undo(); render(); }); },
   skipWhy(d) { skipping.why = d.t; delete skipping.to; document.getElementById('skwhy').value = ''; paintSkip(); },
   skipGo() { const r = doSkip(); closeSheet(); openId = null; render(); vibe(25); if (r) toast(r.text, () => { r.undo(); render(); }); },
   feelN(d) { if (!sheetOpen()) return openFeel('', +d.n); feel.n = feel.n === +d.n ? 0 : +d.n; feel.pick = null; dlg().querySelectorAll('.scale button').forEach(b => b.setAttribute('aria-pressed', +b.dataset.n === feel.n)); paintFeel(); },
