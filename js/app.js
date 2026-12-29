@@ -103,6 +103,11 @@ const acts = {
   // Verlauf
   tab: d => { histTab = d.t; render('fade'); },
   log: d => sheet(() => logSheet(d.id)),
+  foodInfo: () => sheet(foodSheet),
+  food(d) {
+    const t = ymd(Date.now()), a = foodOn(t), on = !a.includes(d.k); S.food[t] = on ? [...a, d.k] : a.filter(k => k !== d.k); if (!S.food[t].length) delete S.food[t]; save('food');
+    on && foodFull(t) ? (fx.win(), toast('Heute alles geschafft: +5 Punkte')) : on ? fx.tick() : fx.untick(); sheetOpen() ? (sheet(sheetFn), render()) : render();
+  },
   lauf: () => openLauf(), laufHard(d, el) { lauf.hard = !!d.h; el.parentNode.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b === el)); },
   logDel(d) { const old = S.log; S.log = S.log.filter(l => l.id !== d.id); save('log'); closeSheet(); render(); toast('Eintrag gelöscht', () => { S.log = old; save('log'); render(); }); },
   test(d) { const e = S.events[d.id]; if (e) testType = /sprint|30\s*m/i.test(e.title) ? '30m' : '3km'; sheet(() => testSheet(S.events[d.id])); },

@@ -2,7 +2,8 @@
 const TITLES = ['Rohdiamant', 'Joker', 'Rotationsspieler', 'Stammspieler', 'Flügelflitzer', 'Leistungsträger', 'Schlüsselspieler', 'Kapitän', 'Unaufhaltsam', 'Legende'];
 const xpOf = l => l.wid === 'J' ? 20 : 50 + 10 * l.items.filter(goalHit).length + 25 * (l.prs?.length || 0);
 function level() {
-  const xp = S.log.reduce((s, l) => s + xpOf(l), 0) + S.tests.length * 40 + Object.values(S.days).filter(d => d === 'train').length * 10;
+  const xp = S.log.reduce((s, l) => s + xpOf(l), 0) + S.tests.length * 40 + Object.values(S.days).filter(d => d === 'train').length * 10 + Object.keys(S.food).filter(foodFull).length * 5;
+  // Ein voller Ernährungstag bringt 5 Punkte
   let n = 1, left = xp, need = 150; while (left >= need) { left -= need; n++; need += 75; }
   return { xp, n, left, need, title: TITLES[Math.min(TITLES.length - 1, Math.floor((n - 1) / 2))] };
 }
@@ -31,6 +32,7 @@ function weekStats() {
     { t: 'Laufen', n: c(d => trainedOn(d).has('fast') || teamPast(d) || S.log.some(l => ymd(l.date) === d && ['G', 'I', 'H', 'R'].includes(l.wid))), of: 3, i: 'footprints' },
     { t: 'Mobility', n: c(d => S.log.some(l => l.wid === 'J' && ymd(l.date) === d)), of: 3, i: 'heart-pulse' },
     { t: 'Ruhetag', n: c(d => d < today && !trainedOn(d).size && !teamPast(d) && !teamPast(d, 'power')), of: 1, i: 'moon' },
+    ...(S.set.eat ? [{ t: 'Essen', n: c(foodFull), of: 5, i: 'utensils' }] : []),
   ];
 }
 function bestStreak() {
@@ -49,14 +51,14 @@ function badges() {
     ['Wochenserie', '7 Tage Serie', bestStreak(), 7, 'flame'], ['Eisern', '30 Tage Serie', bestStreak(), 30, 'shield-check'],
     ['Rekordjäger', '5 Rekorde', S.log.reduce((s, l) => s + (l.prs?.length || 0), 0), 5, 'trophy'], ['Klimmzug-König', '10 am Stück', max('klimm', 1), 10, 'chevron-up'],
     ['Aufsteiger', 'Erste neue Stufe', Object.keys(EXERCISES).some(k => S.ex[k]?.lvl > EXERCISES[k].lvl) ? 1 : 0, 1, 'trending-up'],
-    ['Geschmeidig', '10× Mobility', S.log.length - w, 10, 'heart-pulse'], ['Messbar', '3 Tests', S.tests.length, 3, 'timer'],
+    ['Geschmeidig', '10× Mobility', S.log.length - w, 10, 'heart-pulse'], ['Kraftstoff', '10 volle Essenstage', Object.keys(S.food).filter(foodFull).length, 10, 'utensils'], ['Messbar', '3 Tests', S.tests.length, 3, 'timer'],
   ].map(([t, d, n, of, i]) => ({ t, d, n: Math.min(n, of), of, i }));
 }
 function vForm() {
   const L = level(), R = recovery(), C = cycle(), col = v => v >= 80 ? 'g' : v >= 55 ? 'y' : 'r';
   return `<section class="lvl"><div class="ln"><b>${L.n}</b><span>Level</span></div><div><h2>${L.title}</h2><i class="track"><i style="width:${L.left / L.need * 100}%"></i></i><small>Noch ${L.need - L.left} Punkte bis Level ${L.n + 1}</small></div></section>
   <section class="fm"><h2>Erholung</h2>${Object.entries(R).map(([k, v]) => `<div class="rec ${col(v)}"><span>${k}</span><i><i style="width:${v}%"></i></i><b>${v} %</b></div>`).join('')}<p class="hint">Geschätzt aus deinen letzten Einheiten und deiner Tagesform.</p></section>
-  <section class="fm"><h2>Diese Woche</h2><div class="pill">${weekStats().map(s => `<div class="${s.n >= s.of ? 'ok' : ''}">${icon(s.n >= s.of ? 'check' : s.i)}<b>${s.n}/${s.of}</b><span>${s.t}</span></div>`).join('')}</div>
+  <section class="fm"><h2>Diese Woche</h2><div class="pill ${S.set.eat ? 'p5' : ''}">${weekStats().map(s => `<div class="${s.n >= s.of ? 'ok' : ''}">${icon(s.n >= s.of ? 'check' : s.i)}<b>${s.n}/${s.of}</b><span>${s.t}</span></div>`).join('')}</div>
     <p class="hint">${C.deload ? 'Entlastungswoche: Nach drei vollen Wochen machst du beim Krafttraining weniger Sätze. Danach bist du stärker.' : `Aufbauwoche ${C.week} von 3. Nach drei vollen Wochen kommt automatisch eine leichtere.`}</p>
     <button class="soft wide" data-a="start" data-w="J">${icon('play')}7 min Mobility</button></section>
   ${runStats()}

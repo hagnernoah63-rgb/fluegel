@@ -1,9 +1,9 @@
 // Lokaler Speicher (IndexedDB). S ist der komplette App-Zustand im Arbeitsspeicher.
-const KEYS = ['set', 'ex', 'workouts', 'rules', 'events', 'queue', 'log', 'tests', 'days', 'active', 'arch', 'skips', 'feel', 'mood'];
+const KEYS = ['set', 'ex', 'workouts', 'rules', 'events', 'queue', 'log', 'tests', 'days', 'active', 'arch', 'skips', 'feel', 'mood', 'food'];
 const copy = o => JSON.parse(JSON.stringify(o));
 const fresh = () => ({
-  set: { clientId: CONFIG.clientId, sound: true, voice: true, vibe: true, remind: false, auto: true, goals: true, purge: true, coach: true, ver: 0, hint: '', token: null, synced: 0, connected: false, demo: false },
-  ex: copy(EXERCISES), workouts: copy(WORKOUTS), rules: copy(RULES), events: {}, queue: [], log: copy(START_LOG), tests: [], days: {}, active: null, skips: [], feel: null, mood: null, arch: {}, // arch: erledigte Termine, die im Kalender gelöscht sind
+  set: { clientId: CONFIG.clientId, sound: true, voice: true, vibe: true, remind: false, auto: true, goals: true, purge: true, coach: true, eat: true, ver: 0, hint: '', token: null, synced: 0, connected: false, demo: false },
+  ex: copy(EXERCISES), workouts: copy(WORKOUTS), rules: copy(RULES), events: {}, queue: [], log: copy(START_LOG), tests: [], days: {}, active: null, skips: [], feel: null, mood: null, food: {}, arch: {}, // arch: erledigte Termine, die im Kalender gelöscht sind
 });
 let S = fresh(), DB = null;
 
@@ -50,7 +50,7 @@ function importJSON(txt) {
   const d = JSON.parse(txt);
   if (d.app !== 'fluegel' || !Array.isArray(d.log) || !d.ex || !d.workouts || !Array.isArray(d.rules)) throw new Error('Das ist keine Sicherung aus dieser App.');
   // Kalenderdaten bleiben die von diesem Gerät, sie kommen ohnehin von Google
-  for (const k of ['ex', 'workouts', 'rules', 'log', 'tests', 'days', 'arch', 'skips']) if (d[k]) S[k] = d[k];
+  for (const k of ['ex', 'workouts', 'rules', 'log', 'tests', 'days', 'arch', 'skips', 'food']) if (d[k]) S[k] = d[k];
   for (const k of ['sound', 'voice', 'vibe', 'remind']) if (k in (d.set || {})) S.set[k] = d.set[k];
   if (d.set?.clientId) S.set.clientId = d.set.clientId;
   addNew();
