@@ -109,7 +109,9 @@ const acts = {
     const t = ymd(Date.now()), a = foodOn(t), on = !a.includes(d.k); S.food[t] = on ? [...a, d.k] : a.filter(k => k !== d.k); if (!S.food[t].length) delete S.food[t]; save('food');
     on && foodFull(t) ? (fx.win(), toast('Heute alles geschafft: +5 Punkte')) : on ? fx.tick() : fx.untick(); sheetOpen() ? (sheet(sheetFn), render()) : render();
   },
-  lauf: () => openLauf(), laufHard(d, el) { lauf.hard = !!d.h; el.parentNode.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b === el)); },
+  lauf: () => openLauf(), laufFix: d => fixLauf(d.id),
+  runHard(d) { const i = finished.items[0]; d.h ? i.hard = true : delete i.hard; finished.name = d.h ? 'Harter Lauf' : 'Lauf'; save('log'); render(); },
+  laufHard(d, el) { lauf.hard = !!d.h; el.parentNode.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b === el)); },
   logDel(d) { const old = S.log; S.log = S.log.filter(l => l.id !== d.id); save('log'); closeSheet(); render(); toast('Eintrag gelöscht', () => { S.log = old; save('log'); render(); }); },
   test(d) { const e = S.events[d.id]; if (e) testType = /sprint|30\s*m/i.test(e.title) ? '30m' : '3km'; sheet(() => testSheet(S.events[d.id])); },
   ttype: d => { testType = d.t; sheet(() => testSheet(S.events[d.id])); },
@@ -142,6 +144,7 @@ const reSheet = () => { const open = [...dlg().querySelectorAll('details')].map(
 
 const changes = {
   toggle(d, el) { S.set[d.k] = el.checked; save('set'); if (d.k === 'auto') localStorage.removeItem('auto_fail'); if (d.k === 'remind' && el.checked && 'Notification' in window && !DEMO) Notification.requestPermission().then(p => { if (p !== 'granted') toast('Mitteilungen sind im Browser blockiert.'); }).catch(() => {}); if (el.checked) fx.tick(); },
+  runPick(d, el) { const f = el.files[0]; if (f) pickRun(f); el.value = ''; },
   runImg(d, el) { if (el.files[0]) readRun(el.files[0]); },
   skipTo(d, el) { skipping.to = el.value; paintSkip(); },
   cid(d, el) { S.set.clientId = el.value.trim(); save('set'); prepGoogle(); },

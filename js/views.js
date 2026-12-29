@@ -184,14 +184,15 @@ function vFinish() {
   const n = streak(), ups = l.items.filter(canLevel), reps = totalReps(l);
   const gi = l.items.filter(i => i.goal?.length), hit = gi.filter(goalHit).length;
   const nextGoal = it => { const g = it.ex && S.ex[it.ex] && goalFor(it.ex, it.n || it.vals.length); return !g ? '' : g.up ? 'nächste Stufe' : g.vals.join('/') + (it.kind === 'hold' ? ' s' : ''); };
-  return `<div class="win"><div class="burst">${icon('trophy')}</div><h1>Workout geschafft!</h1><p>${esc(l.name)}</p>
-    <div class="stats"><div><b>${mmss(l.dur)}</b><span>Dauer</span></div>${reps ? `<div><b>${reps}</b><span>Wiederholungen</span></div>` : ''}<div class="${l.prs.length ? 'hot' : ''}"><b>${l.prs.length}</b><span>${l.prs.length === 1 ? 'Rekord' : 'Rekorde'}</span></div></div>
+  return `<div class="win"><div class="burst">${icon('trophy')}</div><h1>${l.wid === 'R' ? 'Lauf gespeichert!' : 'Workout geschafft!'}</h1><p>${esc(l.name)}</p>
+    <div class="stats">${l.items[0]?.km ? `<div><b>${kmText(l.items[0].km)}</b><span>Kilometer</span></div>` : ''}${l.dur ? `<div><b>${mmss(l.dur)}</b><span>Dauer</span></div>` : ''}${reps ? `<div><b>${reps}</b><span>Wiederholungen</span></div>` : ''}<div class="${l.prs.length ? 'hot' : ''}"><b>${l.prs.length}</b><span>${l.prs.length === 1 ? 'Rekord' : 'Rekorde'}</span></div></div>
     <div class="bigstreak">${icon('flame')}<b>${n}</b> ${n === 1 ? 'Tag' : 'Tage'} am Stück</div>
     <div class="xp"><b>+${xpOf(l)} Punkte</b><span>Level ${level().n} · ${level().title}</span><i class="track"><i style="width:${level().left / level().need * 100}%"></i></i></div>
     ${l.prs.map(p => `<div class="prr">${icon('trophy')}<span>${esc(p.name)}</span><b>${p.v} ${p.u}</b><small>vorher ${p.old}</small></div>`).join('')}
     ${ups.map(it => `<div class="prr lv">${icon('chevron-up')}<span>${esc(it.name)}<small>Nächste Stufe!</small></span><button class="go" data-a="level" data-x="${esc(it.ex)}">${esc(S.ex[it.ex].levels[it.lvl + 1])}</button></div>`).join('')}
     ${gi.length ? `<div class="goals">${icon('flag')}<b>${hit} von ${gi.length}</b> Zielen geschafft</div>` : ''}
     <ul class="sum">${l.items.map(it => `<li class="${goalHit(it) ? 'ok' : ''}">${it.txt ? esc(it.txt) : `<span>${goalHit(it) ? icon('check') : ''}${esc(it.name)}${nextGoal(it) ? `<small>Nächstes Mal: ${esc(nextGoal(it))}</small>` : ''}</span><b>${esc(it.kind === 'check' ? it.vals.length + '×' : it.vals.join('/') + (it.kind === 'hold' ? ' s' : ''))}</b>`}</li>`).join('')}</ul>
+    ${laufDone(l)}
     ${l.evId ? `<p class="hint">${icon(S.set.demo ? 'info' : 'calendar')}${S.set.demo ? 'Im Beispieltag abgehakt, mit Zusammenfassung in der Beschreibung.' : S.arch[l.evId] ? 'Erledigt. Der Termin wird aus deinem Kalender gelöscht, deine Werte bleiben im Verlauf.' : S.queue.length ? 'Termin abgehakt. Google bekommt es, sobald du verbunden bist.' : 'Termin im Kalender abgehakt, Zusammenfassung angehängt.'}</p>` : `<button class="soft wide" data-a="logEvent">${icon('calendar-plus')}In den Kalender eintragen</button>`}
     <button class="cta huge" data-a="go" data-v="today">Fertig</button></div>`;
 }
@@ -258,7 +259,7 @@ function editSheet(wid) {
 function logSheet(id) {
   const l = S.log.find(x => x.id === id), ids = [...new Set([...l.items.map(i => i.ex).filter(Boolean), ...(S.workouts[l.wid] ? buildSteps(l.wid).filter(s => s.ex).map(s => s.ex) : [])])];
   return `${shHead(l.name)}<p class="hint">${new Date(l.date).toLocaleString('de-DE', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}</p>
-  ${l.items.filter(i => i.txt).map(i => `<p>${esc(i.txt)}</p>`).join('')}${logImg(l)}<form data-f="log" data-id="${esc(id)}">${ids.filter(k => S.ex[k]?.kind !== 'check').map(k => { const it = l.items.find(i => i.ex === k), n = it?.name || S.ex[k].name; return `<label class="fld row2"><span>${esc(n)}</span><input name="${esc(k)}" inputmode="text" value="${it ? it.vals.join('/') : ''}" placeholder="z. B. 7/5/5/4"></label>`; }).join('')}
+  ${l.items.filter(i => i.txt).map(i => `<p>${esc(i.txt)}</p>`).join('')}${logImg(l)}${l.wid === 'R' ? `<button class="soft wide" data-a="laufFix" data-id="${esc(l.id)}">${icon('pencil')}Strecke und Zeit ändern</button>` : ''}<form data-f="log" data-id="${esc(id)}">${ids.filter(k => S.ex[k]?.kind !== 'check').map(k => { const it = l.items.find(i => i.ex === k), n = it?.name || S.ex[k].name; return `<label class="fld row2"><span>${esc(n)}</span><input name="${esc(k)}" inputmode="text" value="${it ? it.vals.join('/') : ''}" placeholder="z. B. 7/5/5/4"></label>`; }).join('')}
   <label class="fld row2"><span>Dauer in Minuten</span><input name="_dur" inputmode="numeric" value="${l.dur ? Math.round(l.dur / 60) : ''}"></label>
   <button class="cta">Speichern</button></form><button class="soft wide" data-a="logDel" data-id="${esc(id)}">${icon('trash-2')}Eintrag löschen</button>`;
 }
