@@ -392,9 +392,9 @@ function render() {
 /* ---------- Turnier anlegen ---------- */
 // Der Modus richtet sich nach der Spielerzahl.
 // Ab 6: zwei ausgeloste Gruppen, die besten zwei über Kreuz ins Halbfinale, zwei Boards.
-// 3 bis 5: eine Gruppe, 1 Satz bis 3 Legs, dann das Finale der besten zwei.
+// 3 bis 5: eine Gruppe, 1 Satz bis 2 Legs, dann das Finale der besten zwei.
 const GROSS = { mode: 'gk', start: 501, groups: 2, advance: 2, boards: 2, boGroup: 1, boKo: 1, boFinal: 3, third: true };
-const KLEIN = { mode: 'gk', start: 501, groups: 1, advance: 2, boards: 2, boGroup: 5, boKo: 5, boFinal: 5, third: false };
+const KLEIN = { mode: 'gk', start: 501, groups: 1, advance: 2, boards: 2, boGroup: 3, boKo: 3, boFinal: 3, third: false };
 const MIN = 3, small = n => n < 6;
 const modus = n => small(n) ? { ...KLEIN, boards: n < 4 ? 1 : 2 } : GROSS;
 const newDraft = () => ({ players: store.get('draft')?.players || [] });
