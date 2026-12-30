@@ -92,7 +92,7 @@ const Plan = (() => {
         if (ok) duel = [tie[cut - 1 - i].id, tie[cut - i].id];
         out.push(...tie); i = e; continue;
       }
-      let j = i + 1; while (j < list.length && !cmp(list[i], list[j])) j++;
+      let j = i + 1; while (j < list.length && list[i].s === list[j].s) j++;
       out.push(...solve(list.slice(i, j))); i = j;
     }
     ties.forEach(t => { t.at = Math.min(...t.ids.map(id => out.findIndex(r => r.id === id))); });
@@ -122,7 +122,7 @@ const Plan = (() => {
           const m = settle({ id: `g${g}_${ri}_${i}`, phase: 'g', g, round: ri, a, b, bo: t.boGroup, label: G > 1 ? `Gruppe ${L(g)}` : `Runde ${ri + 1}` });
           ms.push(m); pool.push(m);
         }));
-        groups.push({ name: G > 1 ? `Gruppe ${L(g)}` : 'Tabelle', ids: p, matches: ms });
+        groups.push({ name: G > 1 ? `Gruppe ${L(g)}` : t.mode === 'rr' ? 'Tabelle' : 'Gruppe', ids: p, matches: ms });
       });
       // Zeitfenster füllen: so viele Spiele wie Boards, niemand doppelt, wer länger wartet zuerst
       const last = {}; let slot = 0;
@@ -158,7 +158,7 @@ const Plan = (() => {
         g.done = played && !g.open;
         g.duel = null;
         if (g.done && x.duel) {
-          const [a, b] = [...x.duel].sort(), m = settle({ id: `e${i}`, phase: 'e', g: i, a, b, bo: t.boKo, label: `Entscheidung ${L(i)}`, board: (groups.length === t.boards ? i : duels.length) % t.boards + 1 });
+          const [a, b] = [...x.duel].sort(), m = settle({ id: `e${i}`, phase: 'e', g: i, a, b, bo: t.boKo, label: groups.length > 1 ? `Entscheidung ${L(i)}` : 'Entscheidung', board: (groups.length === t.boards ? i : duels.length) % t.boards + 1 });
           g.duel = m; duels.push(m); all.push(m);
           g.done = !!m.res;
           if (m.res) { const w = g.rows.find(r => r.id === m.win), l = g.rows.find(r => r.id === m.lose); g.rows[t.advance - 1] = w; g.rows[t.advance] = l; }
@@ -172,7 +172,7 @@ const Plan = (() => {
       if (t.mode === 'ko') q = ids.map((id, i) => ({ id, g: -1 - i }));
       else {
         q = [];
-        for (let r = 0; r < t.advance; r++) groups.forEach((g, gi) => q.push({ id: g.done ? g.rows[r].id : null, txt: `${r + 1}. ${g.name}`, g: gi }));
+        for (let r = 0; r < t.advance; r++) groups.forEach((g, gi) => q.push({ id: g.done ? g.rows[r].id : null, txt: groups.length > 1 ? `${r + 1}. ${g.name}` : `${r + 1}. Platz`, g: gi }));
       }
       let size = 2; while (size < q.length) size *= 2;
       const pairs = []; const s = seeds(size);
@@ -209,13 +209,17 @@ const Plan = (() => {
     // Pro Board das nächste spielbare Spiel, niemand an zwei Boards gleichzeitig.
     // K.-o. startet erst, wenn alle Gruppen fertig sind.
     const gDone = groups.every(g => g.done), used = new Set(), now = [];
-    for (let b = 1; b <= t.boards; b++) {
-      const m = all.find(m => m.board === b && !m.res && m.a && m.b && (m.phase !== 'k' || gDone) && !used.has(m.a) && !used.has(m.b));
-      if (m) { now.push(m); used.add(m.a).add(m.b); }
+    // Angefangene Spiele zuerst, danach in der Reihenfolge des Plans.
+    const ready = all.filter(m => !m.res && m.a && m.b && (m.phase !== 'k' || gDone));
+    const runs = m => { const l = t.live && t.live[m.id]; return !!l && l.pa === m.a && l.pb === m.b; };
+    for (const m of [...ready.filter(runs), ...ready.filter(m => !runs(m))]) {
+      if (used.has(m.a) || used.has(m.b) || (!runs(m) && now.some(x => x.board === m.board))) continue;
+      now.push(m); used.add(m.a).add(m.b);
     }
+    now.sort((x, y) => x.board - y.board);
     const final = rounds.length ? rounds.at(-1).matches[0] : null;
     let champ = null, second = null, bronze = null;
-    if (final) { if (final.win) { champ = final.win; second = final.lose; bronze = third && third.win; } }
+    if (final) { if (final.win) { champ = final.win; second = final.lose; bronze = third ? third.win : groups.length === 1 && t.advance === 2 && groups[0].rows[2] ? groups[0].rows[2].id : null; } }
     else if (gDone && groups[0].rows.length) [champ, second, bronze] = groups[0].rows.map(r => r.id);
     const done = all.filter(m => m.res).length;
     return { groups, duels, rounds, third, all, now, champ, second, bronze, done, total: all.length, over: done === all.length };

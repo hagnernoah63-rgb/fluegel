@@ -30,14 +30,14 @@ function clean(d) {
   const n = (v, lo, hi, def) => Number.isInteger(v) && v >= lo && v <= hi ? v : def;
   const players = Object.values(d.players).filter(p => p && /^p\d+$/.test(p.id)).slice(0, 32).map(p => ({ id: p.id, name: String(p.name).slice(0, 24) }));
   if (players.length < 2) return null;
-  const L = Plan.limits(players.length), mode = ['gk', 'rr', 'ko'].includes(d.mode) ? d.mode : 'gk', groups = n(d.groups, 1, L.maxG, 1);
+  const M = modus(players.length), L = Plan.limits(players.length), mode = ['gk', 'rr', 'ko'].includes(d.mode) ? d.mode : 'gk', groups = n(d.groups, 1, L.maxG, 1);
   const results = {};
   for (const [k, r] of Object.entries(d.results || {})) if (r && Number.isInteger(r.a) && Number.isInteger(r.b) && r.a !== r.b) results[k] = r;
   const ties = {};
   for (const [g, l] of Object.entries(d.ties || {})) ties[g] = Object.values(l || {}).filter(Array.isArray);
   const live = {};
   for (const [k, l] of Object.entries(d.live || {})) if (l && (l.first === 0 || l.first === 1)) live[k] = { pa: l.pa, pb: l.pb, first: l.first, out: 'd', d: (l.d ? Object.values(l.d) : Object.values(l.t || {}).map(x => 'V' + x)).filter(X01.valid).slice(0, 2500) };
-  return { name: String(d.name || 'Dart-Turnier').slice(0, 40), start: n(d.start, 101, 1001, 501), mode, groups, advance: n(d.advance, 1, L.maxAdv(groups), 1), boards: n(d.boards, 1, L.maxBoards, 1), boGroup: MODUS.boGroup, boKo: MODUS.boKo, boFinal: MODUS.boFinal, third: !!d.third, players, results, ties, live, draw: d.draw || 0 };
+  return { name: String(d.name || 'Dart-Turnier').slice(0, 40), start: n(d.start, 101, 1001, 501), mode, groups, advance: n(d.advance, 1, L.maxAdv(groups), 1), boards: n(d.boards, 1, L.maxBoards, 1), boGroup: M.boGroup, boKo: M.boKo, boFinal: M.boFinal, third: !!d.third, players, results, ties, live, draw: d.draw || 0 };
 }
 
 let raw = null;
@@ -51,9 +51,9 @@ function refresh() {
   if (W) draft = { players: W.names };
   // Frisch ausgelost: alle Geräte zeigen die Ziehung, danach zuerst die Gruppen
   const isNew = T && (had || drawn || fresh === code);
-  if (had && T) { tab = 'table'; scrollTo(0, 0); }
+  if (had && T) { tab = T.groups > 1 ? 'table' : 'plan'; scrollTo(0, 0); }
   if (T || W) { missing = false; store.set('t:' + code, d); }
-  if (isNew) { fresh = ''; if (!calm()) return startShow(); }
+  if (isNew) { fresh = ''; if (!calm() && T.groups > 1) return startShow(); }
   render();
 }
 
@@ -188,7 +188,7 @@ function vCount(m, { l, st }) {
     const box = [0, 1, 2].map(k => c[k] ? `<i>${X01.label(c[k])}</i>` : `<i class="tip">${tips[k - c.length] || ''}</i>`).join('');
     return `<div class="pl ${on ? 'on' : ''}"><div class="r"><b>${st.rest[i]}</b><span>${nm(ids[i])}</span></div><div class="v ${st.bust[i] ? 'bust' : ''}"><div>${box}</div><span>${st.bust[i] ? 'Überworfen' : c.reduce((s, x) => s + X01.value(x), 0)}</span></div><div class="st"><span>Legs: <b>${st.legs[i]}</b></span><span aria-label="Geworfene Darts">${ICO.dart}<b>${st.darts[i]}</b></span><span aria-label="Average">Ø <b>${num(st.avg(i))}</b></span></div></div>`;
   };
-  const head = `<div class="ctop"><button data-do="leave" aria-label="Zurück">${ICO.back}</button><div><h2>${esc(m.label)}</h2><span>${T.start}, ${dbl ? 'Double' : 'Single'} Out, ${legs === 1 ? '1 Leg' : `First to ${legs} Legs`}, Board ${m.board}</span></div><button class="spk" data-do="voice" aria-pressed="${voice.on}" aria-label="Ansage">${voice.on ? ICO.on : ICO.off}</button></div>${row(0)}${row(1)}`;
+  const head = `<div class="ctop"><button data-do="leave" aria-label="Zurück">${ICO.back}</button><div><h2>${esc(m.label)}</h2><span>${T.start}, ${dbl ? 'Double' : 'Single'} Out, ${T.groups === 1 ? '1 Satz, ' : ''}${legs === 1 ? '1 Leg' : `First to ${legs} Legs`}, Board ${m.board}</span></div><button class="spk" data-do="voice" aria-pressed="${voice.on}" aria-label="Ansage">${voice.on ? ICO.on : ICO.off}</button></div>${row(0)}${row(1)}`;
   if (over) {
     const line = (t, f) => `<tr><td>${f(0)}</td><th>${t}</th><td>${f(1)}</td></tr>`;
     return `<div class="count">${head}<div class="fin"><h2>${nm(ids[st.win])} gewinnt ${st.legs[st.win]} : ${st.legs[1 - st.win]}</h2><p>mit ${st.darts[st.win]} Darts</p><table class="cmp">${line('Average', i => num(st.avg(i)))}${line('Darts', i => st.darts[i])}${line('Höchste Aufnahme', i => st.hi[i])}${line('180er', i => st.x180[i])}${line('Höchstes Finish', i => st.fin[i] || '–')}</table><button class="btn go" data-do="finish">Ergebnis speichern</button><button class="btn" data-do="undo">Letzten Dart zurück</button></div></div>`;
@@ -302,7 +302,7 @@ function vTree() {
     const can = edit && m.a && m.b && !m.bye, tag = can ? 'button' : 'div';
     return `<${tag} class="k" ${can ? `data-m="${m.id}"` : ''}>${l(m.a, m.ta, m.res?.a)}${l(m.b, m.tb, m.res?.b)}${winDarts(m) ? `<small class="wd">Sieg mit ${winDarts(m)}</small>` : ''}</${tag}>`;
   };
-  return `<div class="w"><section>${P.duels.length ? `<h2>Entscheidungsspiele</h2><p class="mut">Der Sieger kommt ins Halbfinale.</p><div class="boards" style="margin:12px 0 28px">${P.duels.map(m => `<div><h3 style="margin-bottom:8px">${T.advance}. Platz ${P.groups[m.g].name}</h3>${card(m)}</div>`).join('')}</div>` : ''}<h2>K.-o.-Runde</h2><div class="tree">${P.rounds.map(r => `<div class="col"><h3>${r.name}</h3><div>${r.matches.map(card).join('')}</div></div>`).join('')}</div>${P.third ? `<h3 style="margin:18px 0 10px">Spiel um Platz 3</h3><div style="max-width:320px">${card(P.third)}</div>` : ''}</section></div>`;
+  return `<div class="w"><section>${P.duels.length ? `<h2>Entscheidungsspiele</h2><p class="mut">Der Sieger kommt ins ${T.groups > 1 ? 'Halbfinale' : 'Finale'}.</p><div class="boards" style="margin:12px 0 28px">${P.duels.map(m => `<div><h3 style="margin-bottom:8px">${T.advance}. Platz ${P.groups[m.g].name}</h3>${card(m)}</div>`).join('')}</div>` : ''}<h2>K.-o.-Runde</h2><div class="tree">${P.rounds.map(r => `<div class="col"><h3>${r.name}</h3><div>${r.matches.map(card).join('')}</div></div>`).join('')}</div>${P.third ? `<h3 style="margin:18px 0 10px">Spiel um Platz 3</h3><div style="max-width:320px">${card(P.third)}</div>` : ''}</section></div>`;
 }
 
 /* ---------- Auslosung als Show ---------- */
@@ -312,7 +312,7 @@ const wait = ms => new Promise(ok => setTimeout(ok, ms));
 
 // Geräusche nur auf dem Gerät, das auslost. Sie müssen im Tippen selbst freigeschaltet werden.
 function openShow() {
-  if (calm()) return;
+  if (calm() || small((T ? T.players : draft.players).length)) return;
   mine = true;
   try { audio ||= new (self.AudioContext || self.webkitAudioContext)(); audio.resume(); } catch { audio = null; }
 }
@@ -390,15 +390,19 @@ function render() {
 }
 
 /* ---------- Turnier anlegen ---------- */
-// Fester Modus: zwei ausgeloste Gruppen, die besten zwei über Kreuz ins Halbfinale, zwei Boards
-const MODUS = { mode: 'gk', start: 501, groups: 2, advance: 2, boards: 2, boGroup: 1, boKo: 1, boFinal: 3, third: true };
-const MIN = 6;
+// Der Modus richtet sich nach der Spielerzahl.
+// Ab 6: zwei ausgeloste Gruppen, die besten zwei über Kreuz ins Halbfinale, zwei Boards.
+// 3 bis 5: eine Gruppe, 1 Satz bis 3 Legs, dann das Finale der besten zwei.
+const GROSS = { mode: 'gk', start: 501, groups: 2, advance: 2, boards: 2, boGroup: 1, boKo: 1, boFinal: 3, third: true };
+const KLEIN = { mode: 'gk', start: 501, groups: 1, advance: 2, boards: 2, boGroup: 5, boKo: 5, boFinal: 5, third: false };
+const MIN = 3, small = n => n < 6;
+const modus = n => small(n) ? { ...KLEIN, boards: n < 4 ? 1 : 2 } : GROSS;
 const newDraft = () => ({ players: store.get('draft')?.players || [] });
 const range = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
 
 function lobby() {
   document.title = 'Dart-Turnier';
-  $('#app').innerHTML = `<div class="now"><section class="w"><h2>Gleich geht’s los</h2><p>Die Gruppen werden noch ausgelost. Diese Seite aktualisiert sich von selbst.</p></section></div><div class="w"><section><h2>Dabei sind</h2><ol id="plist">${W.names.map(p => `<li><span>${esc(p)}</span></li>`).join('')}</ol></section>${W.last ? `<p class="sum">Letzter Sieger: <b>${esc(W.last)}</b></p>` : ''}</div>`;
+  $('#app').innerHTML = `<div class="now"><section class="w"><h2>Gleich geht’s los</h2><p>Es wird noch ausgelost. Diese Seite aktualisiert sich von selbst.</p></section></div><div class="w"><section><h2>Dabei sind</h2><ol id="plist">${W.names.map(p => `<li><span>${esc(p)}</span></li>`).join('')}</ol></section>${W.last ? `<p class="sum">Letzter Sieger: <b>${esc(W.last)}</b></p>` : ''}</div>`;
 }
 // Spielerliste merken: vor dem ersten Start auf dem Gerät, bei festen Links für alle Tablets
 function keepNames() { if (code) save('/lobby/n', draft.players); else setup(); }
@@ -411,7 +415,7 @@ function setup() {
   const run = old[0] && !old[0].p.over && old[0].p.done + Object.keys(old[0].t.live).length ? old[0] : null;
   const won = old.find(x => x.p.over && x.p.champ), last = code ? W.last : won && won.t.players.find(p => p.id === won.p.champ).name;
   if (!code) store.set('draft', draft);
-  const legs = b => Plan.need(b) === 1 ? '1 Leg' : `wer zuerst ${Plan.need(b)} Legs hat`;
+  const M = modus(n), legs = b => Plan.need(b) === 1 ? '1 Leg' : `wer zuerst ${Plan.need(b)} Legs hat`;
   $('#app').innerHTML = `<div class="w"><form id="f" autocomplete="off"><div>
     ${run ? `<button type="button" class="btn go" data-open="${esc(run.code)}">Laufendes Turnier fortsetzen</button>` : ''}
     <h2>Wer spielt mit?</h2>
@@ -421,14 +425,16 @@ function setup() {
   </div><div>
     <h2>So wird gespielt</h2>
     <ol class="how">
-      <li><b>Gruppenphase</b>${n < MIN ? 'Zwei ausgeloste Gruppen' : `Zwei ausgeloste Gruppen mit ${Math.ceil(n / 2)} und ${Math.floor(n / 2)} Spielern`}, jeder gegen jeden. ${MODUS.start}, Double Out, ${legs(MODUS.boGroup)}, 3 Punkte pro Sieg.</li>
-      <li><b>Bei Punktgleichheit</b>Platz 2 und 3 spielen gegeneinander um das Halbfinale, ${legs(MODUS.boKo)}. Sind auch die Ersten gleich, wird der beste Average Gruppenerster.</li>
-      <li><b>Halbfinale</b>Der Erste jeder Gruppe gegen den Zweiten der anderen, ${legs(MODUS.boKo)}.</li>
-      <li><b>Spiel um Platz 3</b>${legs(MODUS.boKo)}.</li>
-      <li><b>Finale</b>Es gewinnt, ${legs(MODUS.boFinal)}.</li>
+      ${n < MIN || small(n) ? `<li><b>Gruppe</b>${n < MIN ? 'Alle' : `Alle ${n}`} in einer Gruppe, jeder gegen jeden. ${M.start}, Double Out, 1 Satz, ${legs(M.boGroup)}. 3 Punkte pro Sieg.</li>
+      <li><b>Bei Punktgleichheit</b>Platz 2 und 3 spielen gegeneinander um das Finale. Sind auch die Ersten gleich, wird der beste Average Gruppenerster.</li>
+      <li><b>Finale</b>Platz 1 gegen Platz 2, ${legs(M.boFinal)}.</li>` : `<li><b>Gruppenphase</b>Zwei ausgeloste Gruppen mit ${Math.ceil(n / 2)} und ${Math.floor(n / 2)} Spielern, jeder gegen jeden. ${M.start}, Double Out, ${legs(M.boGroup)}, 3 Punkte pro Sieg.</li>
+      <li><b>Bei Punktgleichheit</b>Platz 2 und 3 spielen gegeneinander um das Halbfinale, ${legs(M.boKo)}. Sind auch die Ersten gleich, wird der beste Average Gruppenerster.</li>
+      <li><b>Halbfinale</b>Der Erste jeder Gruppe gegen den Zweiten der anderen, ${legs(M.boKo)}.</li>
+      <li><b>Spiel um Platz 3</b>${legs(M.boKo)}.</li>
+      <li><b>Finale</b>Es gewinnt, ${legs(M.boFinal)}.</li>`}
     </ol>
-    <p class="sum">${n < MIN ? `Es braucht mindestens ${MIN} Spieler.` : `<b>${Plan.build({ ...MODUS, players: draft.players.map((name, i) => ({ id: 'p' + i, name })) }).total} Spiele</b> an ${MODUS.boards} Boards.`}</p>
-    <button type="button" class="btn go" data-do="start" ${n < MIN ? 'disabled' : ''}>Gruppen auslosen</button>
+    <p class="sum">${n < MIN ? `Es braucht mindestens ${MIN} Spieler.` : `<b>${Plan.build({ ...M, players: draft.players.map((name, i) => ({ id: 'p' + i, name })) }).total} Spiele</b> an ${M.boards} ${M.boards === 1 ? 'Board' : 'Boards'}.${small(n) ? ' Ab 6 Spielern werden zwei Gruppen ausgelost.' : ''}`}</p>
+    <button type="button" class="btn go" data-do="start" ${n < MIN ? 'disabled' : ''}>${small(n) ? 'Spielplan auslosen' : 'Gruppen auslosen'}</button>
     ${DB ? '' : '<p class="mut">Der Stand bleibt auf diesem Gerät.</p>'}
 ${last ? `<p class="sum">Letzter Sieger: <b>${esc(last)}</b></p>` : ''}
   </div></form></div>`;
@@ -450,7 +456,7 @@ function start() {
   if ($('#pname').value.trim()) { addNames($('#pname').value); $('#pname').value = ''; }
   if (draft.players.length < MIN) return setup();
   openShow();
-  const c = code || newCode(), t = { ...MODUS, name: 'Dart-Turnier', players: Plan.shuffle(draft.players).map((name, i) => ({ id: 'p' + i, name })), draw: Date.now() };
+  const c = code || newCode(), t = { ...modus(draft.players.length), name: 'Dart-Turnier', players: Plan.shuffle(draft.players).map((name, i) => ({ id: 'p' + i, name })), draw: Date.now() };
   if (code) return save('', t);
   store.set('t:' + c, t); store.set('e:' + c, 1); store.set('draft', null);
   if (DB) store.set('p:' + c, { '': t });
@@ -502,7 +508,10 @@ async function send(u) {
 const acts = {
   start, skip: endShow, share: dShare, names: dNames, redraw: dRedraw, close: () => $('#dlg').close(),
   new() { location.hash = ''; scrollTo(0, 0); },
-  leave() { cnt = null; mult = 'S'; store.set('c:' + code, null); render(); scrollTo(0, 0); },
+  leave() {
+    // Nur geöffnet, nichts geworfen: Das Spiel gilt nicht als angefangen
+    const v = liveOf(P.all.find(m => m.id === cnt)); if (v && !v.l.d.length) save('/live/' + cnt, null);
+    cnt = null; mult = 'S'; store.set('c:' + code, null); render(); scrollTo(0, 0); },
   voice() {
     voice.on = !voice.on; store.set('say', voice.on ? 1 : 0); render();
     if (voice.on) say('Ansage an.'); else self.speechSynthesis?.cancel();
@@ -534,7 +543,7 @@ const acts = {
     openShow();
     const names = Plan.shuffle(T.players.map(p => p.name));
     const { results, ties, live, ...rest } = T;
-    save('', { ...rest, ...MODUS, players: names.map((name, i) => ({ id: 'p' + i, name })), draw: Date.now() });
+    save('', { ...rest, ...modus(T.players.length), players: names.map((name, i) => ({ id: 'p' + i, name })), draw: Date.now() });
     $('#dlg').close(); scrollTo(0, 0);
   }
 };

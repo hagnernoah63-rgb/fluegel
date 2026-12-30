@@ -1,6 +1,6 @@
 # Dart-Turnier
 
-Turnierplan ab 6 Spielern: zwei ausgeloste Gruppen, Halbfinale über Kreuz, Spiel um Platz 3 und Finale an zwei Boards. Der Modus steht fest in `app.js` unter `MODUS`. Nach Änderungen `?v=` in `index.html` hochzählen. Läuft ohne Build-Schritt unter `…/fluegel/dart/`.
+Turnierplan: 3 bis 5 Spieler in einer Gruppe mit Finale, ab 6 Spielern zwei ausgeloste Gruppen, Halbfinale über Kreuz, Spiel um Platz 3 und Finale an zwei Boards. Der Modus steht fest in `app.js` unter `GROSS` und `KLEIN`. Nach Änderungen `?v=` in `index.html` hochzählen. Läuft ohne Build-Schritt unter `…/fluegel/dart/`.
 
 ## Punkte zählen
 Spiel antippen, wählen wer anfängt, dann jeden Dart eintippen (DOUBLE oder TRIPLE vor der Zahl). Nach dem letzten Leg wird das Ergebnis übernommen. Logik: `x01.js`.
